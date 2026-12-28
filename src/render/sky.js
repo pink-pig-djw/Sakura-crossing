@@ -67,21 +67,36 @@ export function createSky() {
 
       float ridge(float x) { return 1.0 - abs(2.0 * x - 1.0); }
 
+      // rounded heads: 1 in the middle of a cell, falling to 0 at the seams between them
+      float billow(vec2 p) {
+        vec2 c = floor(p), f = fract(p);
+        float m = 1.0;
+        for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+          vec2 g = vec2(float(i), float(j));
+          vec2 r = g + hash22(c + g) - f;
+          m = min(m, dot(r, r));
+        }
+        return 1.0 - sqrt(m);
+      }
+      // thickness of the cumulus overhead: broad masses with billowed edges
+      float cumulusDepth(vec2 p) {
+        return fbm3(p * 0.5) + 0.2 * (billow(p * 1.7) - 0.5) + 0.08 * (billow(p * 5.0 + 3.0) - 0.5);
+      }
       // Cumulus layer on a plane overhead. Returns (coverage, lighting).
       vec2 cumulus(vec3 d, float t) {
         vec2 p = d.xz / max(d.y, 0.035) * 1.1 + vec2(t * 0.006, t * 0.0025);
-        float base = fbm5(p * 0.55);
-        float detail = fbm3(p * 2.2 + 3.0);
-        float n = base + 0.22 * (detail - 0.5);
-        float cov = smoothstep(0.6, 0.66, n) * 0.85;
+        float n = cumulusDepth(p);
+        // a clean painted edge (as sharp as a pixel or two allows, softer far off)
+        float w = clamp(fwidth(n) * 1.2, 0.006, 0.05);
+        // (a few islands of cloud: the blue of the sky is most of the picture)
+        float cov = smoothstep(0.685 - w, 0.685 + w, n) * 0.96;
+        if (cov <= 0.0) return vec2(0.0);
         // light from the sun side: sample toward the sun
-        vec2 sp = p + normalize(uSunDir.xz + 1e-4) * 0.09;
-        float ns = fbm5(sp * 0.55) + 0.22 * (fbm3(sp * 2.2 + 3.0) - 0.5);
-        float lit = clamp(0.62 + (n - ns) * 7.0, 0.0, 1.0);
-        lit = mix(lit, 0.35, smoothstep(0.66, 0.85, n) * 0.6);
-        // painted two-tone: a clear split between the sunlit body and the shaded underside,
-        // with a little of the soft gradient left inside each tone
-        lit = mix(smoothstep(0.4, 0.58, lit), lit, 0.55);
+        vec2 sp = p + normalize(uSunDir.xz + 1e-4) * 0.10;
+        float ns = cumulusDepth(sp);
+        // painted in three tones: lit rim and heads, the body, the thick grey-blue middle
+        float l = 0.64 + (n - ns) * 2.6 - smoothstep(0.74, 0.9, n) * 0.42;
+        float lit = 0.18 + 0.42 * smoothstep(0.28, 0.4, l) + 0.4 * smoothstep(0.56, 0.68, l);
         return vec2(cov, lit);
       }
 
@@ -208,7 +223,7 @@ export function createSky() {
           col = mix(col, ciCol, ci * 0.55);
           // cumulus
           vec2 cu = cumulus(d, t);
-          float fadeH = smoothstep(0.06, 0.22, e);
+          float fadeH = smoothstep(0.14, 0.32, e);
           vec3 cuCol = mix(uCloudShade, uCloudLit, cu.y);
           // rim glow when near the sun
           cuCol += uSunGlow * pow(sd, 10.0) * 0.8 * (1.0 - cu.y * 0.5);

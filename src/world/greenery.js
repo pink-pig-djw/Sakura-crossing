@@ -118,7 +118,7 @@ function clumpTexture(kind) {
   const lightAt = (cl, x, y) => Math.max(0, Math.min(1, 0.55 + ((cl.x - x) * 0.45 + (cl.y - y) * 0.75) / cl.r * 0.5));
   for (const cl of clumps) {
     const core = g.createRadialGradient(cl.x - cl.r * 0.25, cl.y - cl.r * 0.3, cl.r * 0.1, cl.x, cl.y, cl.r * 0.8);
-    const hi = kind === 'blossom' ? 205 : 150, lo = kind === 'blossom' ? 160 : 98;
+    const hi = kind === 'blossom' ? 170 : 150, lo = kind === 'blossom' ? 112 : 98;
     core.addColorStop(0, gray(hi));
     core.addColorStop(1, gray(lo));
     g.fillStyle = core;
@@ -133,8 +133,8 @@ function clumpTexture(kind) {
       const L = lightAt(cl, x, y);
       if (kind === 'blossom') {
         // five-petal flower
-        const fr = rnd.range(3.2, 5.2);
-        const v = 175 + L * 80 + rnd.range(-12, 10);
+        const fr = rnd.range(4.2, 6.8);
+        const v = 112 + L * 140 + rnd.range(-14, 14);
         g.fillStyle = gray(v);
         const pa0 = rnd.next() * Math.PI;
         for (let p = 0; p < 5; p++) {
@@ -166,13 +166,15 @@ function clumpTexture(kind) {
       }
     }
   }
-  // a few gaps so the canopy breathes
+  // small bites out of the rim, petal- or leaf-shaped, so the outline breaks up like brush
+  // strokes. (None further in, and none round: a round gap in the middle of a card showed the
+  // clump behind it as a disc, the whole crown spotted with them.)
   g.globalCompositeOperation = 'destination-out';
-  for (let i = 0; i < (kind === 'hedge' ? 4 : 9); i++) {
+  for (let i = 0; i < (kind === 'hedge' ? 6 : 16); i++) {
     const a = rnd.next() * Math.PI * 2;
-    const r = rnd.range(0.12, 0.33) * S;
-    g.beginPath();
-    g.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, rnd.range(2.5, 5.5), 0, Math.PI * 2);
+    const r = rnd.range(0.36, 0.44) * S;
+    const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r * 0.95;
+    leafPath(g, x, y, a + Math.PI + rnd.range(-0.7, 0.7), rnd.range(10, 20), rnd.range(2.5, 4.5));
     g.fill();
   }
   g.globalCompositeOperation = 'source-over';
@@ -654,12 +656,12 @@ export function buildFoliageMeshes(fs, scene) {
   tex.mikan = tex.shrub;
   tex.tea = tex.hedge;
   const opts = {
-    blossom: { outline: 0.3, soft: 0.22, wrap: 0.2, ambTint: 0xf8d6e4, shadeSat: 0.85, trans: 0.14 },
-    leaf: { outline: 0.3, soft: 0.2, wrap: 0.05, ambTint: 0xd8ecd8 },
+    blossom: { outline: 0.18, soft: 0.2, wrap: 0.16, ambTint: 0xffe2ec, shadeSat: 0.95, trans: 0.24, detail: [0.72, 1.12], relief: 0.55 },
+    leaf: { outline: 0.24, soft: 0.2, wrap: 0.05, ambTint: 0xd8ecd8, detail: [0.76, 1.1] },
     forest: { outline: 0.15, soft: 0.2, wrap: 0.05, ambTint: 0xd8ecd8 },
     pine: { outline: 0.3, soft: 0.2, wrap: 0.05, ambTint: 0xc8dcd0 },
     hedge: { outline: 0.22, soft: 0.24, wrap: 0.06, ambTint: 0xd4e8d2 },
-    shrub: { outline: 0.25, soft: 0.22, wrap: 0.06, ambTint: 0xd4e8d2 },
+    shrub: { outline: 0.25, soft: 0.22, wrap: 0.06, ambTint: 0xd4e8d2, detail: [0.76, 1.1] },
     flower: { outline: 0.2, soft: 0.3, wrap: 0.15, ambTint: 0xffe8f0 },
     cedar: { outline: 0.15, soft: 0.22, wrap: 0.02, ambTint: 0xc8d8d4, shadeSat: 0.9 },
     bamboo: { outline: 0.15, soft: 0.3, wrap: 0.15, ambTint: 0xe0f0d0, trans: 0.22 },

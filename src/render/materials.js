@@ -1034,6 +1034,8 @@ export function createFoliageMaterial(tex, opts = {}) {
     uShadeSat: { value: opts.shadeSat ?? 1.0 },
     uLift: { value: opts.lift ?? 1.0 },
     uTrans: { value: opts.trans ?? 0.0 },
+    uDetail: { value: new THREE.Vector2(...(opts.detail ?? [0.86, 1.05])) }, // how dark / light the painted flowers or leaves go
+    uRelief: { value: opts.relief ?? 0.28 }, // how far they bend the edge of the light
   });
   uniforms.uOutline.value = opts.outline ?? 0.3;
   uniforms.uSoft.value = opts.soft ?? 0.35;
@@ -1076,6 +1078,8 @@ export function createFoliageMaterial(tex, opts = {}) {
       uniform vec3 uAmbTint;
       uniform float uShadeSat;
       uniform float uTrans;
+      uniform vec2 uDetail;
+      uniform float uRelief;
       varying float vSeed;
       void main() {
         vec4 t = texture2D(map, vUv);
@@ -1086,8 +1090,8 @@ export function createFoliageMaterial(tex, opts = {}) {
         // the texture paints the flowers / leaves; the light falls on the clump as a whole,
         // so the crown reads as clean masses of light and shade rather than a patchwork
         float tv = t.r;
-        vec3 albedo = vColor * mix(0.86, 1.05, tv);
-        float ndl = dot(N, uSunDir) + (tv - 0.8) * 0.28;
+        vec3 albedo = vColor * mix(uDetail.x, uDetail.y, tv);
+        float ndl = dot(N, uSunDir) + (tv - 0.8) * uRelief;
         float lam = smoothstep(-uSoft + uWrap, uSoft + uWrap, ndl);
         float L = lam * sh;
         vec3 amb = mix(uGroundAmb, uSkyAmb, N.y * 0.5 + 0.5) * uAmbTint;
@@ -1355,6 +1359,7 @@ export function createCharacterMaterial(opts = {}) {
   if (opts.transparent) defines.BLEND = '';
   if (opts.tint) defines.TINT = '';
   if (opts.recolor) defines.RECOLOR = '';
+  if (opts.hairRing) defines.HAIR_RING = opts.hairRing.toFixed(3);
   if (opts.faceSphere) defines.FACE_SPHERE = opts.faceSphere.toFixed(3);
   const cut = opts.alphaTest || (opts.transparent ? 0.02 : 0);
   if (cut) defines.ALPHA_TEST = cut.toFixed(3);
@@ -1474,6 +1479,21 @@ export function createCharacterMaterial(opts = {}) {
         // (the bright rim of hair and shoulders against a low sun)
         float backLit = smoothstep(0.05, 0.7, dot(-V, uSunDir)) * smoothstep(-0.25, 0.25, dot(N, uSunDir) + 0.2);
         col += albedo * rim * uSunColor * backLit * 1.1 * sh * (1.0 - uNight);
+        #ifdef HAIR_RING
+          // the ring of light round the crown (天使の輪): a band at a height of the head, dipping
+          // toward the sides, its edges broken into strands; it turns with the camera like the
+          // painted one does, and dims (not out) in the shade
+          vec3 hq = vWorldPos - uHeadCenter;
+          float hr = length(hq);
+          hq /= max(hr, 1e-4);
+          vec2 hv = normalize(V.xz + 1e-5), hs = vec2(-hv.y, hv.x);
+          float side = atan(dot(hq.xz, hs), dot(hq.xz, hv));
+          float he = hq.y + 0.10 * side * side;
+          float st = vnoise(vec2(side * 9.0, 2.0)) * 0.55 + vnoise(vec2(side * 26.0, 7.0)) * 0.45;
+          float ring = smoothstep(0.0, 0.035, he - (0.60 - 0.10 * st)) * smoothstep(0.0, 0.03, (0.67 + 0.10 * st) - he);
+          ring *= (1.0 - smoothstep(0.9, 1.35, abs(side))) * smoothstep(0.24, 0.19, hr);
+          col += (albedo * 0.75 + 0.10) * litCol * ring * HAIR_RING * mix(0.4, 1.0, L);
+        #endif
         // eyes / highlights read clearly in any light
         col = mix(col, albedo * (0.75 + 0.35 * (1.0 - uNight)), uUnlit);
         col = applyHaze(col, vWorldPos);

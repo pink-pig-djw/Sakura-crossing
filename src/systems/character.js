@@ -86,7 +86,7 @@ function materialFor(m, recolor = null) {
   const map = m.map || m.uniforms?.map?.value || null;
   const rc = recolor?.(name);
   if (rc && map) {
-    const opts = /HAIR/.test(name) ? { shade: new THREE.Color(0.78, 0.74, 0.9), shadeMix: 0.5, soft: 0.05, rim: 0.3 } : { shade: m.shadeColorFactor ? m.shadeColorFactor.clone() : new THREE.Color(0xb9b4d8), shadeMix: 0.55, soft: 0.05 };
+    const opts = /HAIR/.test(name) ? { shade: new THREE.Color(0.78, 0.74, 0.9), shadeMix: 0.5, soft: 0.05, rim: 0.3, hairRing: 0.6 } : { shade: m.shadeColorFactor ? m.shadeColorFactor.clone() : new THREE.Color(0xb9b4d8), shadeMix: 0.55, soft: 0.05 };
     return createCharacterMaterial({ map, name: 'char:' + name, side: THREE.DoubleSide, alphaTest: m.alphaTest || 0, transparent: !!m.transparent, ...opts, recolor: rc, recolorRef: meanLuma(map) });
   }
   const shade = m.shadeColorFactor ? m.shadeColorFactor.clone() : new THREE.Color(0xb9b4d8);
@@ -105,7 +105,7 @@ function materialFor(m, recolor = null) {
   // the face: shaded as a sphere around the head (see uHeadCenter), a faint shadow side
   if (/Face_00_SKIN/.test(name)) return createCharacterMaterial({ ...base, shade, shadeMix: 0.85, soft: 0.25, wrap: 0.12, selfShadow: 0.35, outline: 0.5, rim: 0.12, shadeFloor: 0.9, faceSphere: 0.85 });
   if (/SKIN/.test(name)) return createCharacterMaterial({ ...base, shade, shadeMix: 0.8, soft: 0.08, wrap: 0.04, shadeFloor: 0.8 });
-  if (/HAIR/.test(name)) return createCharacterMaterial({ ...base, shade: new THREE.Color(0.78, 0.74, 0.9), shadeMix: 0.5, soft: 0.05, rim: 0.3 });
+  if (/HAIR/.test(name)) return createCharacterMaterial({ ...base, shade: new THREE.Color(0.78, 0.74, 0.9), shadeMix: 0.5, soft: 0.05, rim: 0.3, hairRing: 0.6 });
   return createCharacterMaterial({ ...base, shade, shadeMix: 0.55, soft: 0.05 });
 }
 
@@ -141,7 +141,7 @@ export class Character {
     // face materials follow the head's centre (sphere-shaded face)
     this.faceMats = [];
     vrm.scene.traverse((o) => {
-      if (o.isMesh) for (const m of [o.material].flat()) if (m.defines?.FACE_SPHERE) this.faceMats.push(m);
+      if (o.isMesh) for (const m of [o.material].flat()) if (m.defines?.FACE_SPHERE || m.defines?.HAIR_RING) this.faceMats.push(m);
     });
     const H = vrm.humanoid;
     this.node = (b) => H.getNormalizedBoneNode(b);

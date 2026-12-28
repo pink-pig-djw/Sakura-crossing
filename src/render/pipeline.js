@@ -336,12 +336,14 @@ const FINAL = /* glsl */ `
     s = mix(s, s * s * (3.0 - 2.0 * s), uContrast);
     // the top of the frame deepens (the painted sky darkens toward the zenith), and the
     // ground at the viewer's feet settles a little, framing the lit middle distance
-    s *= mix(vec3(1.0), uTopTint, smoothstep(0.5, 1.08, uv.y) * uTop * mix(0.3, 1.0, 1.0 - solid));
+    // (white clouds keep their white: darkened they turned a dirty grey in the corners)
+    float white = (1.0 - solid) * smoothstep(0.55, 0.9, min(s.r, min(s.g, s.b)));
+    s *= mix(vec3(1.0), uTopTint, smoothstep(0.5, 1.08, uv.y) * uTop * mix(0.3, 1.0, 1.0 - solid) * (1.0 - 0.8 * white));
     s *= mix(vec3(1.0), mix(vec3(1.0), uTopTint, 0.6) * 0.95, smoothstep(0.32, -0.05, uv.y) * uBottom * solid);
     // vignette
     vec2 q = (uv - 0.5) * vec2(1.0, 0.85);
     float vig = smoothstep(0.95, 0.2, length(q));
-    s *= mix(1.0, vig, uVignette);
+    s *= mix(1.0, vig, uVignette * (1.0 - 0.8 * white));
     // paper grain + dither
     float gr = hash12(uv * uRes + fract(uTime * 7.0) * 113.0) - 0.5;
     s += gr * uGrain;

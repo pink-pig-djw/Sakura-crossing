@@ -2,91 +2,128 @@ import * as THREE from 'three';
 import { RNG } from '../core/rng.js';
 import { G } from './materials.js';
 
-// Painted anime cumulus: procedurally drawn cloud sprites (union of shaded
-// circles with flat bases) placed on the sky dome and lit by the time of day.
+// Painted anime cumulus: cloud sprites modelled as heaps of puffs (big domes, smaller ones
+// budding on them, smaller ones again) placed on the sky dome. A sprite stores which way the
+// cloud's surface faces, so the light and shade are painted at run time from where the sun is:
+// bright heads and cool folds at noon, one glowing side at sunset.
 
+// texture: R, G = surface direction (right, up), B = openness (0 in folds and at the base),
+// A = coverage
 function paintCloud(rng, w, h, kind) {
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const g = c.getContext('2d');
-  // channels: R = lit amount (top/sun side), G = shade, A = coverage
-  const base = h * (kind === 'tower' ? 0.9 : 0.8);
-  const blobs = [];
+  const base = h * (kind === 'tower' ? 0.1 : 0.16); // (rows from the bottom)
+  const puffs = [];
+  const add = (x, y, r, px, py, level) => puffs.push({ x, y, r, px, py, level });
+  const domes = [];
   if (kind === 'tower') {
-    // towering cumulus: stacked domes narrowing upward
-    const levels = 6;
-    for (let l = 0; l < levels; l++) {
-      const t = l / (levels - 1);
-      const cy = base - t * h * 0.72;
-      const half = w * (0.42 - t * 0.26);
-      const n = 5 + Math.round((1 - t) * 6);
+    // a towering head: domes piled up, leaning a little, on a wide low skirt
+    const lean = rng.range(-0.08, 0.08) * w;
+    const cx = w * rng.range(0.44, 0.56);
+    for (let l = 0; l < 6; l++) {
+      const t = l / 5;
+      // (broad shoulders and a round head rather than a cone)
+      const half = w * (0.4 - 0.12 * t - 0.12 * t * t * t) * rng.range(0.72, 1.08);
+      const n = Math.max(2, Math.round(5 - t * 3));
       for (let i = 0; i < n; i++) {
-        const x = w / 2 + (i / (n - 1) - 0.5) * 2 * half * rng.range(0.85, 1.0) + rng.range(-w * 0.03, w * 0.03);
-        const r = h * rng.range(0.09, 0.15) * (1.15 - t * 0.35);
-        blobs.push({ x, y: cy - rng.range(0, r * 0.4), r });
+        const f = n === 1 ? 0 : (i / (n - 1) - 0.5) * 2;
+        const r = h * (0.17 - t * 0.03) * rng.range(0.8, 1.25) * (1 - 0.2 * Math.abs(f));
+        domes.push({ x: cx + lean * t + f * (half - r * 0.6), y: base + h * 0.05 + t * h * 0.5 - f * f * h * 0.07 + rng.range(-0.03, 0.03) * h, r });
       }
     }
   } else {
-    const n = kind === 'small' ? 9 : 16;
+    const n = kind === 'small' ? 4 : 8;
+    const peak = rng.range(0.3, 0.7);
     for (let i = 0; i < n; i++) {
-      const t = i / (n - 1);
-      const x = w * (0.1 + t * 0.8) + rng.range(-w * 0.03, w * 0.03);
-      const center = 1 - Math.abs(t - 0.5) * 2;
-      const r = h * rng.range(0.16, 0.26) * (0.55 + center * 0.6);
-      blobs.push({ x, y: base - r * rng.range(0.55, 0.95) - center * h * 0.12, r });
-    }
-    for (let i = 0; i < n * 0.6; i++) {
-      const x = w * rng.range(0.25, 0.75);
-      const r = h * rng.range(0.12, 0.2);
-      blobs.push({ x, y: base - h * rng.range(0.3, 0.55), r });
+      const t = (i + 0.5) / n;
+      const c = Math.max(0, 1 - Math.abs(t - peak) * 1.7);
+      const r = h * (0.13 + 0.17 * c) * rng.range(0.85, 1.15);
+      domes.push({ x: w * (0.12 + t * 0.76), y: base + r * 0.35 + c * h * 0.16, r });
     }
   }
-  // 1) silhouette in the shade tone
-  g.fillStyle = 'rgb(150,150,150)';
-  for (const b of blobs) {
-    g.beginPath();
-    g.arc(b.x, b.y, b.r, 0, Math.PI * 2);
-    g.fill();
+  for (const d of domes) {
+    add(d.x, d.y, d.r, 0, 0.25, 0);
+    // buds round the upper side, and buds on those
+    const n1 = kind === 'small' ? 6 : 8;
+    for (let i = 0; i < n1; i++) {
+      const a = rng.range(-0.35, Math.PI + 0.35), k = rng.range(0.6, 1.0);
+      const r1 = d.r * rng.range(0.28, 0.5);
+      const ux = Math.cos(a) * k, uy = Math.sin(a) * k;
+      const x1 = d.x + ux * d.r * 0.86, y1 = d.y + uy * d.r * 0.86;
+      add(x1, y1, r1, ux, uy, 1);
+      for (let j = 0; j < 4; j++) {
+        const b = a + rng.range(-1.5, 1.5), m = rng.range(0.5, 1.0);
+        add(x1 + Math.cos(b) * r1 * m * 0.9, y1 + Math.sin(b) * r1 * m * 0.9, r1 * rng.range(0.28, 0.5), ux * 0.6 + Math.cos(b) * 0.4, uy * 0.6 + Math.sin(b) * 0.4, 2);
+      }
+    }
   }
-  // 2) lit caps: circles nudged toward the light, kept inside the silhouette
-  g.globalCompositeOperation = 'source-atop';
-  for (const b of blobs) {
-    const lx = b.x - b.r * 0.16, ly = b.y - b.r * 0.26, lr = b.r * 0.86;
-    const gr = g.createRadialGradient(lx - lr * 0.2, ly - lr * 0.3, lr * 0.1, lx, ly, lr);
-    gr.addColorStop(0, 'rgba(255,255,255,1)');
-    gr.addColorStop(0.7, 'rgba(246,246,246,1)');
-    gr.addColorStop(0.92, 'rgba(225,225,225,0.85)');
-    gr.addColorStop(1, 'rgba(210,210,210,0)');
-    g.fillStyle = gr;
-    g.beginPath();
-    g.arc(lx, ly, lr, 0, Math.PI * 2);
-    g.fill();
+  const N = w * h;
+  const Z = new Float32Array(N).fill(-1), nx = new Float32Array(N), ny = new Float32Array(N).fill(0.7), cov = new Float32Array(N);
+  for (const p of puffs) {
+    // the budding puffs stand out in front of the dome they grow on
+    const lift = p.level * p.r * 0.55 + (1 - Math.min(1, Math.hypot(p.px, p.py))) * p.r * (p.level ? 1.2 : 0);
+    const x0 = Math.max(1, Math.floor(p.x - p.r - 1)), x1 = Math.min(w - 2, Math.ceil(p.x + p.r + 1));
+    const y0 = Math.max(1, Math.floor(p.y - p.r - 1)), y1 = Math.min(h - 2, Math.ceil(p.y + p.r + 1));
+    const ph = p.x * 0.37 + p.y * 0.71;
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const dx = x - p.x, dy = y - p.y;
+        const a = Math.atan2(dy, dx);
+        // (an outline drawn by hand, not with a compass)
+        const R = p.r * (0.96 + 0.035 * Math.sin(a * 3 + ph) + 0.025 * Math.sin(a * 7 + ph * 1.7));
+        const d = Math.hypot(dx, dy);
+        const i = y * w + x;
+        const c = Math.min(1, Math.max(0, R - d + 0.5));
+        if (c <= 0) continue;
+        cov[i] = Math.max(cov[i], c);
+        const q = Math.min(1, d / R);
+        const z = Math.sqrt(1 - q * q) * p.r + lift;
+        if (z <= Z[i]) continue;
+        Z[i] = z;
+        const own = p.level === 0 ? 0.8 : 0.5, par = p.level === 0 ? 0.35 : 0.75;
+        nx[i] = (dx / R) * own + p.px * par;
+        ny[i] = (dy / R) * own + p.py * par;
+      }
+    }
   }
-  g.globalCompositeOperation = 'source-over';
-  // flat base: cut below the base line, darken the lower band
-  g.globalCompositeOperation = 'destination-out';
-  g.fillStyle = 'rgba(0,0,0,1)';
-  g.fillRect(0, base, w, h - base);
-  g.globalCompositeOperation = 'source-atop';
-  const lg = g.createLinearGradient(0, base - h * 0.35, 0, base);
-  lg.addColorStop(0, 'rgba(120,120,120,0)');
-  lg.addColorStop(1, 'rgba(120,120,120,0.75)');
-  g.fillStyle = lg;
-  g.fillRect(0, 0, w, h);
-  g.globalCompositeOperation = 'source-over';
-  const tex = new THREE.CanvasTexture(c);
+  // the cloud as one mass: which way each part of the whole faces, so the light falls across
+  // it in one sweep and the puffs only ripple the edge of the shade
+  let mx = 0, my = 0, hw = 0, ht = 0;
+  for (const d of domes) mx += d.x / domes.length;
+  for (const d of domes) {
+    hw = Math.max(hw, Math.abs(d.x - mx) + d.r);
+    ht = Math.max(ht, d.y + d.r);
+  }
+  my = base + (ht - base) * 0.35;
+  const data = new Uint8Array(N * 4);
+  for (let y = 0; y < h; y++) {
+    // a flat base, trailing off softly in streaks
+    const yb = y - base;
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      const streak = (Math.sin(x * 0.021 + y * 0.09) + Math.sin(x * 0.053 + 1.7) * 0.6) * h * 0.008;
+      const cut = Math.min(1, Math.max(0, (yb + streak) / (h * 0.045) + 0.5));
+      const gx = nx[i] * 0.52 + ((x - mx) / hw) * 0.55, gy = ny[i] * 0.52 + ((y - my) / (ht - my)) * 0.45;
+      const l = Math.max(1, Math.hypot(gx, gy));
+      const up = Math.min(1, Math.max(0, yb / (h * 0.3)));
+      data[i * 4] = (gx / l) * 127 + 128;
+      data[i * 4 + 1] = (gy / l) * 127 + 128;
+      data[i * 4 + 2] = 255 * (0.25 + 0.75 * Math.sqrt(up));
+      data[i * 4 + 3] = 255 * cov[i] * cut * cut * (3 - 2 * cut);
+    }
+  }
+  const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
   tex.colorSpace = THREE.NoColorSpace;
   tex.generateMipmaps = true;
+  tex.magFilter = THREE.LinearFilter;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.needsUpdate = true;
   return tex;
 }
 
 export function createClouds() {
   const rng = new RNG(4321);
   const textures = [];
-  for (let i = 0; i < 3; i++) textures.push({ tex: paintCloud(rng, 512, 384, 'tower'), kind: 'tower' });
-  for (let i = 0; i < 4; i++) textures.push({ tex: paintCloud(rng, 512, 192, 'wide'), kind: 'wide' });
+  for (let i = 0; i < 3; i++) textures.push({ tex: paintCloud(rng, 768, 576, 'tower'), kind: 'tower' });
+  for (let i = 0; i < 4; i++) textures.push({ tex: paintCloud(rng, 640, 240, 'wide'), kind: 'wide' });
   for (let i = 0; i < 3; i++) textures.push({ tex: paintCloud(rng, 256, 128, 'small'), kind: 'small' });
 
   const group = new THREE.Group();
@@ -144,15 +181,25 @@ export function createClouds() {
         void main() {
           vec4 t = texture2D(map, vUv);
           if (t.a < 0.01) discard;
-          float lit = t.r;
-          // two-tone anime shading with a soft step
-          float k = smoothstep(0.62, 0.8, lit);
-          vec3 col = mix(uCloudShade, uCloudLit, mix(k, lit, 0.35));
-          // sun side warm rim / silver lining when the sun sits behind
-          float sd = max(dot(normalize(uDir), uSunDir), 0.0);
-          col += uSunGlow * (pow(sd, 6.0) * 0.9) * (0.4 + 0.6 * (1.0 - k));
+          // the sun as this sprite sees it (kept a little in front of and above the cloud, as a
+          // painter would, so clouds out over the sea never go flat grey against the light)
+          vec3 dir = normalize(uDir);
+          vec3 right = normalize(vec3(-dir.z, 0.0, dir.x));
+          vec3 s = normalize(vec3(dot(uSunDir, right), max(uSunDir.y, 0.12) + 0.15, max(-dot(uSunDir, dir), 0.18)));
+          vec2 n2 = t.rg * 2.0 - 1.0;
+          float nz = sqrt(max(1.0 - dot(n2, n2), 0.0));
+          float l = dot(vec3(n2, nz), s) * mix(0.55, 1.0, t.b) - (1.0 - t.b) * 0.12;
+          // three flat tones with a brushed edge: folds, body, sunlit heads
+          float k1 = smoothstep(0.14, 0.28, l), k2 = smoothstep(0.50, 0.60, l);
+          vec3 body = mix(uCloudShade, uCloudLit, 0.62);
+          vec3 col = mix(mix(uCloudShade, uCloudShade * 1.08, l), body, k1);
+          col = mix(col, uCloudLit * 0.98, k2);
+          // the sun behind it: a silver lining on the thin edges, the rest only warmed
+          float sd = max(dot(dir, uSunDir), 0.0);
+          float edge = 1.0 - smoothstep(0.0, 0.5, nz);
+          col += uSunGlow * pow(sd, 6.0) * (0.2 + 0.8 * edge);
           // low parts melt into the horizon haze
-          col = mix(col, uHorizon, (1.0 - vUv.y) * 0.25 + 0.08);
+          col = mix(col, uHorizon, (1.0 - vUv.y) * 0.3 + 0.04);
           gl_FragColor = vec4(col, t.a * uFade);
         }
       `,

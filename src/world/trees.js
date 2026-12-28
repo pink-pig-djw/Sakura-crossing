@@ -71,6 +71,8 @@ function canopy(fb, center, R, Ry, cols, rng, o = {}) {
     const pr = rng.range(0.8, 1.3) * (o.puffScale ?? 1);
     placePuff(pc, pr, cardsPer, 1);
   }
+  // a small clump over the end of each branch
+  for (const t of o.tips ?? []) placePuff(t, 0.55 * (o.puffScale ?? 1), 3, 0.97);
   // inner filler so the canopy reads solid
   const inner = Math.round(puffs * 0.45);
   for (let i = 0; i < inner; i++) {
@@ -171,20 +173,24 @@ export function buildTrees(ctx, specs) {
       const top = trunk[trunk.length - 1];
       const cc = V(top.x, y0 + H - R * 0.62, top.z);
       const nb = big ? rng.int(4, 6) : 3;
+      const tips = [];
       for (let i = 0; i < nb; i++) {
         const a = (i / nb) * Math.PI * 2 + rng.range(-0.3, 0.3);
         const dir = V(Math.cos(a), rng.range(0.55, 0.95), Math.sin(a));
         const pts = branchPath(top, dir, R * 1.0, 0.16, rng, 5);
         const rb = r0 * 0.62;
-        tb.tube(pts, pts.map((_, k) => rb * (1 - k * 0.15) + 0.02), 5, 0x76625c, PAT.BARK);
+        // (drawn to a point inside a clump of blossom, never a sawn-off end in the open)
+        tb.tube(pts, pts.map((_, k) => rb * Math.pow(1 - k / 5, 0.8) + 0.008), 5, 0x76625c, PAT.BARK);
+        tips.push(pts[4].clone().lerp(pts[5], 0.4));
         // twigs
         const mid = pts[3];
         const tw = branchPath(mid, V(Math.cos(a + 0.8), 0.6, Math.sin(a + 0.8)), R * 0.4, 0.3, rng, 3);
-        tb.tube(tw, tw.map((_, k) => rb * 0.45 * (1 - k * 0.25) + 0.01), 4, 0x76625c, PAT.BARK);
+        tb.tube(tw, tw.map((_, k) => rb * 0.4 * (1 - k / 3) + 0.006), 4, 0x76625c, PAT.BARK);
+        tips.push(tw[3]);
       }
       // compact trees (indoors) shrink their blossom clumps with the tree so the crown fits
       const cs = sp.compact ? s : 1;
-      canopy(fol.get('blossom', sp.x, sp.z), cc, R, R * 0.58, SAKURA_COLS, rng, { cardSize: big ? [1.3 * cs, 2.0 * cs] : [0.9 * cs, 1.3 * cs], puffs: big ? 20 : 8, cardsPer: big ? 7 : 5, puffScale: (big ? 1 : 0.65) * cs, flatBottom: -0.25 });
+      canopy(fol.get('blossom', sp.x, sp.z), cc, R, R * 0.58, SAKURA_COLS, rng, { cardSize: big ? [1.3 * cs, 2.0 * cs] : [0.9 * cs, 1.3 * cs], puffs: big ? 18 : 7, cardsPer: big ? 7 : 5, tips, puffScale: (big ? 1 : 0.65) * cs, flatBottom: -0.25 });
       ctx.colliders.addCircle(sp.x, sp.z, r0 + 0.12);
       ctx.ground.petals(sp.x, sp.z, R * 1.15, big ? 0.55 : 0.35);
       if (sp.z > -135 && sp.x > -245 && sp.x < 325) emitters.push({ x: cc.x, y: cc.y, z: cc.z, r: R, ground: y0, big });

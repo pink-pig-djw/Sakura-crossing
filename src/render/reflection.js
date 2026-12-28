@@ -14,6 +14,11 @@ const _plane = new THREE.Plane(), _p = new THREE.Vector3(), _clip = new THREE.Ve
 const UP = new THREE.Vector3(0, 1, 0);
 const _clear = new THREE.Color();
 
+// three.js flips a material's polygon offset for a reversed depth buffer, but only when the
+// offset changes from the last one set: across a switch of the depth buffer the old sign would
+// stay (leaving the beach, every road in town was then pushed under the grass)
+const forgetOffset = (renderer) => renderer.state.setPolygonOffset(true, 0, 0);
+
 export class SeaReflection {
   constructor(scale = 0.5) {
     this.scale = scale;
@@ -82,7 +87,10 @@ export class SeaReflection {
     const clearA = renderer.getClearAlpha();
     scene.background = null;
     renderer.shadowMap.autoUpdate = false;
-    if (reversed) depth.setReversed(false);
+    if (reversed) {
+      depth.setReversed(false);
+      forgetOffset(renderer);
+    }
     renderer.setRenderTarget(this.rt);
     renderer.setClearColor(0x000000, 0);
     renderer.autoClear = false;
@@ -90,7 +98,10 @@ export class SeaReflection {
     G.uReflPass.value = 1;
     renderer.render(scene, vc);
     G.uReflPass.value = 0;
-    if (reversed) depth.setReversed(true);
+    if (reversed) {
+      depth.setReversed(true);
+      forgetOffset(renderer);
+    }
     renderer.setRenderTarget(target);
     renderer.setClearColor(_clear, clearA);
     renderer.autoClear = autoClear;
