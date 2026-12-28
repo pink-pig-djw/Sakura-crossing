@@ -98,13 +98,25 @@ const CROWN = {
 // standing at crown height, or drop it when even a small one would not fit.
 export function fitTrees(ctx) {
   const C = ctx.colliders;
-  const hits = (x, z, R, y) => {
+  // (a room behind a thin wall counts whole)
+  const inRoom = (x, z, y) => (ctx.indoorRects ?? []).some((r) => x > r.x0 - 0.3 && x < r.x1 + 0.3 && z > r.z0 - 0.3 && z < r.z1 + 0.3 && y > r.y0 && y < r.y1 + 0.6);
+  const hits = (x, z, R, y, fine, indoors) => {
     if (C.solidAt(x, z, y)) return true;
     for (let k = 0; k < 12; k++) {
-      const a = (k / 12) * Math.PI * 2;
-      for (const f of [0.5, 0.92]) if (C.solidAt(x + Math.cos(a) * R * f, z + Math.sin(a) * R * f, y)) return true;
+      const a = (k / 12) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+      for (const f of [0.5, 0.92]) {
+        if (C.solidAt(x + ca * R * f, z + sa * R * f, y)) return true;
+        if (!indoors && (inRoom(x + ca * R * f, z + sa * R * f, y) || inRoom(x + ca * R * f, z + sa * R * f, y - R * 0.4))) return true;
+      }
+      // a garden tree: every 0.2 m out (at two distances only, a crown reached over a thin wall)
+      if (fine) for (let r = 0.4; r < R * 0.94; r += 0.2) if (C.solidAt(x + ca * r, z + sa * r, y)) return true;
     }
     return false;
+  };
+  // the foot of the trunk, clear of walls and gateposts
+  const rooted = (x, z, y) => {
+    for (let k = 0; k < 8; k++) if (C.solidAt(x + Math.cos((k / 4) * Math.PI) * 0.34, z + Math.sin((k / 4) * Math.PI) * 0.34, y)) return false;
+    return !C.solidAt(x, z, y);
   };
   const kept = [];
   let shrunk = 0, dropped = 0;
@@ -125,8 +137,8 @@ export function fitTrees(ctx) {
         const x = t.x + dx, z = t.z + dz;
         if ((dx || dz) && roadAt(x, z, 0.6)) continue;
         const y0 = t.y ?? terrainH(x, z);
-        if ((dx || dz) && C.solidAt(x, z, y0 + 0.2)) continue;
-        if (!hits(x, z, cr.r * s, y0 + cr.cy * s)) {
+        if (movable && !rooted(x, z, y0 + 0.2)) continue;
+        if (!hits(x, z, cr.r * s, y0 + cr.cy * s, movable, inRoom(t.x, t.z, y0 + 1))) {
           t.x = x;
           t.z = z;
           ok = true;
@@ -174,17 +186,25 @@ export function buildTrees(ctx, specs) {
       const cc = V(top.x, y0 + H - R * 0.62, top.z);
       const nb = big ? rng.int(4, 6) : 3;
       const tips = [];
+      // every branch ends up inside the crown: one that stopped short of it carried its clump of
+      // blossom as a ball hanging by itself in the air under the tree
+      const under = cc.y - R * 0.58 * 0.25 - 0.35 * Math.min(1, R / 3);
+      const lift = (pts) => {
+        const n = pts.length - 1, d = Math.max(0, under - pts[n].y);
+        if (d > 0) for (let k = 1; k <= n; k++) pts[k].y += d * Math.pow(k / n, 1.4);
+        return pts;
+      };
       for (let i = 0; i < nb; i++) {
         const a = (i / nb) * Math.PI * 2 + rng.range(-0.3, 0.3);
         const dir = V(Math.cos(a), rng.range(0.55, 0.95), Math.sin(a));
-        const pts = branchPath(top, dir, R * 1.0, 0.16, rng, 5);
+        const pts = lift(branchPath(top, dir, R * 1.0, 0.16, rng, 5));
         const rb = r0 * 0.62;
         // (drawn to a point inside a clump of blossom, never a sawn-off end in the open)
         tb.tube(pts, pts.map((_, k) => rb * Math.pow(1 - k / 5, 0.8) + 0.008), 5, 0x76625c, PAT.BARK);
         tips.push(pts[4].clone().lerp(pts[5], 0.4));
         // twigs
         const mid = pts[3];
-        const tw = branchPath(mid, V(Math.cos(a + 0.8), 0.6, Math.sin(a + 0.8)), R * 0.4, 0.3, rng, 3);
+        const tw = lift(branchPath(mid, V(Math.cos(a + 0.8), 0.6, Math.sin(a + 0.8)), R * 0.4, 0.3, rng, 3));
         tb.tube(tw, tw.map((_, k) => rb * 0.4 * (1 - k / 3) + 0.006), 4, 0x76625c, PAT.BARK);
         tips.push(tw[3]);
       }

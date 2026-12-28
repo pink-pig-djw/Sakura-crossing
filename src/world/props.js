@@ -4,7 +4,7 @@ import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { RNG } from '../core/rng.js';
 import { PAT } from '../core/builder.js';
-import { ROADS, terrainH, roadAt, PLAZA, CROSSINGS, RIVER } from './layout.js';
+import { ROADS, terrainH, roadAt, PLAZA, PARK, CROSSINGS, RIVER } from './layout.js';
 import { Kit, signOnFace } from './kit.js';
 import { FONTS, fitText, roundRect } from '../render/atlas.js';
 import { G } from '../render/materials.js';
@@ -180,13 +180,19 @@ export function buildPolesAndWires(ctx) {
   for (const r of ROADS) {
     if (r.id === 'coast' || r.id === 'shotengai' || r.path) continue;
     if (r.axis === 'z' ? wireFree(r.c) : wireFree(r.a + 1)) continue;
-    const half = r.w / 2 + (r.sidewalk || 0) + 0.35;
+    // on the verge between the road and the garden walls (which start 0.45 m from it)
+    const half = r.w / 2 + (r.sidewalk || 0) + 0.17;
     const side = r.axis === 'x' ? -1 : 1; // north side for E-W, east side for N-S
     const spacing = rng.range(26, 31);
     const chain = [];
     for (let t = r.a + 4; t < r.b - 3; t += spacing) {
-      const x = r.axis === 'x' ? t : r.c + side * half;
-      const z = r.axis === 'x' ? r.c + side * half : t;
+      let x = r.axis === 'x' ? t : r.c + side * half;
+      let z = r.axis === 'x' ? r.c + side * half : t;
+      // (the park's railing stands right at the road's edge: out from under it)
+      if (x > PARK.x0 - 0.6 && x < PARK.x1 + 0.6 && z > PARK.z0 - 0.6 && z < PARK.z1 + 0.6) {
+        if (r.axis === 'x') z -= side * 0.5;
+        else x -= side * 0.5;
+      }
       // keep clear of crossing streets, the plaza and the river
       if (roadAt(x, z, 0.6, r)) continue;
       if (wireFree(x)) continue;
@@ -425,17 +431,13 @@ export function curveMirror(ctx, x, z, ry) {
   t.cyl(0, 0, 0, 0.05, 0.05, 3.0, 6, 0xe8792a);
   t.box(0, 2.95, 0.12, 0.08, 0.08, 0.3, { color: 0xe8792a });
   t.push(new THREE.Matrix4().makeTranslation(0, 3.0, 0.32).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2 + 0.15)));
-  t.cyl(0, -0.04, 0, 0.42, 0.42, 0.08, 16, 0xe8792a);
+  t.cyl(0, -0.04, 0, 0.42, 0.42, 0.08, 20, 0xe8792a, 0, { bottomCap: true });
+  // the bulging glass: a round pane, the street bent into it by the window shader (pattern 234)
+  const pane = (a, b) => V(a * 0.36, 0.045, -b * 0.36);
+  kit.w.push(new THREE.Matrix4().makeTranslation(0, 3.0, 0.32).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2 + 0.15)));
+  kit.w.quad(pane(-1, -1), pane(1, -1), pane(1, 1), pane(-1, 1), 0xffffff, 234, { uvs: [[0, 0], [1, 0], [1, 1], [0, 1]] });
+  kit.w.pop();
   t.pop();
-  // mirror surface: a window quad (reflective look)
-  const face = { o: V(-0.36, 0, 0.42), r: V(1, 0, 0), n: V(0, 0, 1), len: 0.72 };
-  const p = [];
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2;
-    p.push(a);
-  }
-  kit.w.quad(V(-0.33, 2.67, 0.38), V(0.33, 2.67, 0.38), V(0.33, 3.33, 0.42), V(-0.33, 3.33, 0.42), 0xffffff, 120, { uvs: [[0, 0], [1, 0], [1, 1], [0, 1]] });
-  void face;
   kit.end();
   ctx.colliders.addCircle(x, z, 0.1);
 }

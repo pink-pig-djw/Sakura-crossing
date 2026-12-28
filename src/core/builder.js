@@ -60,7 +60,7 @@ export const PAT = {
 
 // Debug aid (?audit): records every box and cylinder in world space so a test can look for
 // posts, rails and walls that hang above the ground without anything underneath.
-export const AUDIT = { on: false, tag: '', rec: [] };
+export const AUDIT = { on: false, tag: '', rec: [], quads: [], cars: [] };
 const _ap = new THREE.Vector3();
 
 // While the town is built, every box (walls, posts, building bodies, slabs) is also noted in
@@ -143,6 +143,7 @@ export class MeshBuilder {
     if (opts.flip) _n.negate();
     const nx = _n.x, ny = _n.y, nz = _n.z;
     const pts = [a, b, c, d];
+    if (AUDIT.on && opts.uvs && /sign|window/i.test(this.material || '')) AUDIT.quads.push({ m: this.material, tag: AUDIT.tag, pattern, p: pts.map((p) => (this.identity ? p.clone() : p.clone().applyMatrix4(this.matrix))) });
     const base = this.count;
     const shadeTop = opts.top !== undefined ? col(opts.top) : null;
     for (let i = 0; i < 4; i++) {
@@ -219,6 +220,7 @@ export class MeshBuilder {
   // o.skip: string of faces to skip among 'xXyYzZ' (lower = negative side)
   box(cx, cy, cz, sx, sy, sz, o = {}) {
     if (AUDIT.on) this._audit('b', cx, cy - sy / 2, cz, cx, cy + sy / 2, cz, Math.abs(sx) / 2, Math.abs(sz) / 2, o.ry || 0, o.pattern ?? 0);
+    if (AUDIT.on) Object.assign(AUDIT.rec[AUDIT.rec.length - 1], { c: col(o.top ?? o.color ?? 0xcccccc).getHex(), cs: col(o.color ?? 0xcccccc).getHex(), skip: o.skip || '', m: this.material });
     if (SOLIDS.on && o.pattern !== PAT.LEAVES) this._solid(cx, cy, cz, Math.abs(sx) / 2, Math.abs(sy) / 2, Math.abs(sz) / 2, o.ry || 0);
     const color = col(o.color ?? 0xcccccc);
     const pattern = o.pattern ?? 0;

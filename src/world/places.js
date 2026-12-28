@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RNG } from '../core/rng.js';
 import { PAT } from '../core/builder.js';
-import { terrainH, STATION, PLAZA, PARK, SHRINE, townH } from './layout.js';
+import { terrainH, STATION, PLAZA, PARK, SHRINE, townH, roadAt } from './layout.js';
 import { Kit, boxFaces, fp, faceBox, signOnFace, windowUnit, door, gableRoof, hipRoof, leanTo, bicycle, potPlant, acUnit, FRAME, metalFence } from './kit.js';
 import { lotFrame, WALLS, ROOFS, stoneLantern, collide } from './buildings.js';
 import { buildRoom } from './interiors.js';
@@ -76,11 +76,10 @@ function stationNameSign(ctx) {
     c.fillStyle = '#2b2b2b';
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    fitText(c, '桜ヶ浜駅', w * 0.62, h * 0.62, FONTS.mincho, '900');
-    c.fillText('桜ヶ浜駅', w * 0.55, h * 0.52);
+    fitText(c, '桜ヶ浜駅', w * 0.62, h * 0.56, FONTS.mincho, '900');
+    c.fillText('桜ヶ浜駅', w * 0.55, h * 0.42);
     c.font = `500 ${h * 0.14}px ${FONTS.latin}`;
-    c.textAlign = 'right';
-    c.fillText('SAKURAGAHAMA STA.', w * 0.96, h * 0.86);
+    c.fillText('SAKURAGAHAMA STATION', w * 0.55, h * 0.84);
     weather(c, w, h, 0.05, 3);
   });
 }
@@ -237,7 +236,7 @@ export function buildStation(ctx) {
   ctx.colliders.addBox(bx0 + 3.4, (bz0 + 2 + bz1 - 3.5) / 2, 3.2, (bz1 - 3.5 - bz0 - 2) / 2);
   const off = { o: V(bx0 + 6.52, fy, bz0 + 2.0), r: V(0, 0, 1), n: V(1, 0, 0), len: d - 5.5 };
   windowUnit(kit, off, 2.2, 0.9, 2.0, 1.1, { frame: FRAME.silver, seed: 200, fixed: true });
-  faceBox(t, off, 2.2, 0.8, 2.2, 0.1, 0.35, 0.35, 0x8a7a66);
+  faceBox(t, off, 2.2, 0.77, 2.2, 0.06, 0.35, 0.35, 0x8a7a66);
   const signWin = ctx.atlas.draw('yujin', 256, 64, (c, w2, h2) => drawBoard(c, w2, h2, { text: '有人改札', bg: '#e8f2ea', fg: '#1f5a3a', border: '#1f5a3a' }));
   signOnFace(kit, off, 2.2, 2.25, 1.4, 0.35, 0.02, signWin, 0.7);
   // ticket gates
@@ -271,7 +270,7 @@ export function buildStation(ctx) {
   hipRoof(t, cx, cz + 1.0, w + 0.4, d - 1.6, fy + H, { color: 0x5b6879, pattern: PAT.SLATE, slope: 0.42, ov: 0.9, fascia: 0xe9e6de });
   // front columns + big name sign
   for (const xx of [bx0 + 0.3, cx - 3.2, cx + 3.2, bx1 - 0.3]) {
-    t.boxMM(xx - 0.15, fy, bz0 + 2.0, xx + 0.15, fy + H, bz0 + 2.3, { color: 0xd9d2c0 });
+    t.boxMM(xx - 0.15, fy, bz0 + 1.9, xx + 0.15, fy + H - 0.02, bz0 + 2.33, { color: 0xd9d2c0 });
     ctx.colliders.addBox(xx, bz0 + 2.15, 0.16, 0.16);
   }
   t.boxMM(bx0, fy + H - 0.7, bz0 + 1.95, bx1, fy + H, bz0 + 2.3, { color: wallC, pattern: PAT.SIDING });
@@ -294,7 +293,9 @@ export function buildStation(ctx) {
   posters.forEach((p, i) => signOnFace(kit, back, 1.0 + i * 1.2, 1.35, 0.8, 1.12, 0.0, p, 0.5));
   // ceiling lights
   for (let i = 0; i < 3; i++) ctx.builders.get('emissive', cx, cz).box(bx0 + 8 + i * 4, fy + H - 0.12, cz, 1.4, 0.06, 0.2, { color: 0xffffff });
-  ctx.lamps.push({ x: cx, y: fy + 0.1, z: bz0 + 3.5, r: 5, color: 0xeef4ff, ground: true });
+  // (the hall lit through at night: a light under each pair of panels, and one spilling onto the steps)
+  for (const lx of [cx - 4.5, cx + 1.5, cx + 7]) ctx.lamps.push({ x: lx, y: fy + H - 0.5, z: cz, r: 6.5, color: 0xfff0d8, floor: fy });
+  ctx.lamps.push({ x: cx, y: fy + 0.1, z: bz0 + 1.2, r: 5, color: 0xffecd0, ground: true });
   // trash bins near the gates
   t.boxMM(bx1 - 2.2, fy, bz1 - 1.1, bx1 - 1.6, fy + 1.0, bz1 - 0.6, { color: 0x2a6ad0 });
   t.boxMM(bx1 - 1.55, fy, bz1 - 1.1, bx1 - 0.95, fy + 1.0, bz1 - 0.6, { color: 0x2e8a4a });
@@ -624,7 +625,8 @@ export function buildShop(ctx, lot, index) {
   // shop front: glass sliding doors / open front
   if (shop.kind === 'closed') faceBox(t, F.front, hw / 2, 0, hw - 0.6, f1 - 0.5, 0.05, 0.03, 0xb8bcc0, PAT.CORRUGATED);
   // second floor windows
-  windowUnit(kit, F2.front, hw / 2, f1 + 0.7, Math.min(2.2, hw - 1.6), 1.15, { rng, frame: old ? FRAME.wood : FRAME.alu, shutterCase: old && rng.chance(0.5) });
+  // (over the sign board, not behind it)
+  windowUnit(kit, F2.front, hw / 2, f1 + 1.1, Math.min(2.2, hw - 2.9), 1.05, { rng, frame: old ? FRAME.wood : FRAME.alu, shutterCase: old && rng.chance(0.5) });
   // overhang/eave over the shop front
   faceBox(t, F.front, hw / 2, f1 - 0.15, hw, 0.18, 0.6, 0.6, old ? 0x5d4636 : 0xe9e6de);
   // main sign board above the ground floor
@@ -653,7 +655,9 @@ export function buildShop(ctx, lot, index) {
     t.pop();
   }
   // vertical side sign (袖看板)
-  if (rng.chance(0.55) && shop.kind !== 'closed') {
+  // (not on the one house whose sign would hang right behind the street's arch)
+  const atArch = lot.street !== undefined && Math.abs(L.toW(0, 0)[0] + 35) < 8 && [hw / 2 - 0.3].some((lx) => Math.abs(L.toW(-lx, 0)[1] - ARCH_Z) < 1.6);
+  if (rng.chance(0.55) && shop.kind !== 'closed' && !atArch) {
     const vs = ctx.atlas.draw('vert:' + shop.name, 72, 300, (c, w, h) => drawVertical(c, w, h, { text: shop.name.replace(/\s.*/, '').slice(0, 5), bg: shop.bg, fg: shop.fg, font: FONTS[shop.font] || FONTS.gothic, border: shop.fg }));
     const p = fp(F2.front, hw - 0.3, f1 + 0.6, 0.55);
     const side = { o: V(p.x - 0.0, 0, p.z - 0.25), r: V(0, 0, 1), n: V(1, 0, 0), len: 0.5 };
@@ -718,9 +722,14 @@ export function buildShop(ctx, lot, index) {
     ctx.vending.push({ x: vx, z: vz, ry: L.ry + Math.PI, seed: lot.seed, n: 1 });
   }
   // AC + plants on the second floor
-  acUnit(t, ...(() => { const p = fp(F2.front, 0.6, f1 + 0.1, 0.35); return [p.x, p.y, p.z]; })(), 0);
+  {
+    // the outdoor unit on a bracket beside the window, over the end of the sign board
+    const p = fp(F2.front, 0.72, f1 + 1.22, 0.24);
+    acUnit(t, p.x, p.y, p.z, Math.PI);
+    for (const e of [-0.28, 0.28]) faceBox(t, F2.front, 0.72 + e, f1 + 1.14, 0.05, 0.08, 0.4, 0.4, 0x8b8e92);
+  }
   // chochin lantern anchor points for the street decoration
-  const top = fp(F2.front, hw / 2, f1 + 1.95, 0.1);
+  const top = fp(F2.front, hw / 2, f1 + 2.28, 0.1);
   ctx.lanternAnchors = ctx.lanternAnchors || [];
   ctx.lanternAnchors.push({ x: L.toW(top.x, top.z)[0], y: top.y, z: L.toW(top.x, top.z)[1], street: lot.street });
   if (shop.kind === 'cafe') ctx.landmarks.push({ id: 'cafe', name: shop.name, x: L.ox, z: L.oz });
@@ -729,6 +738,7 @@ export function buildShop(ctx, lot, index) {
   if (walkIn) room();
 }
 
+const ARCH_Z = 16.0; // the arch over the south end of the street
 export function buildShotengai(ctx) {
   const shops = ctx.lots.filter((l) => l.type === 'shop');
   // sort along the street so neighbouring shops differ
@@ -762,7 +772,7 @@ export function buildShotengai(ctx) {
   }
   ctx.lanterns = lanterns;
   // arch gate
-  const gz = 16.0;
+  const gz = ARCH_Z;
   const b = ctx.builders.get('toon', -35, gz);
   for (const e of [-1, 1]) {
     const gx = -35 + e * 3.9;
@@ -781,7 +791,8 @@ export function buildShotengai(ctx) {
   // sakura festival banners on lamp posts
   for (let z = 10; z > -48; z -= 13) {
     for (const e of [-1, 1]) {
-      const lx = -35 + e * 3.25, lz = z;
+      // (not out in the lane that crosses the street)
+      const lx = -35 + e * 3.25, lz = roadAt(-35 + e * 4.5, z, 0.8) ? z - 4.2 : z;
       const ly = terrainH(lx, lz);
       b.cyl(lx, ly, lz, 0.06, 0.05, 4.2, 8, 0x5a5048);
       ctx.builders.get('emissive', lx, lz).geom(new THREE.SphereGeometry(0.2, 10, 8), new THREE.Matrix4().makeTranslation(lx, ly + 4.35, lz), 0xfff0d0);

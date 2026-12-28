@@ -4,7 +4,7 @@ import { PAT } from '../core/builder.js';
 import { terrainH } from './layout.js';
 import {
   Kit, boxFaces, fp, faceBox, groundFaceBox, signOnFace, windowUnit, door, koshiDoor, gableRoof, hipRoof, leanTo,
-  acUnit, potPlant, mailbox, bicycle, parkedCar, blockWall, hedge, metalFence, laundry, FRAME,
+  acUnit, potPlant, mailbox, bicycle, parkedCar, pickCar, blockWall, hedge, metalFence, laundry, FRAME,
 } from './kit.js';
 import { FONTS, drawBoard, drawVertical, fitText } from '../render/atlas.js';
 import { shrub, GARDEN_FLOWERS } from './greenery.js';
@@ -76,13 +76,16 @@ function windowRow(kit, face, y, rng, o = {}) {
     else { w = 1.65; h = 1.85; sill = 0.15; }
     w = Math.min(w, usable / n - 0.4);
     if (w < 0.4) continue;
-    windowUnit(kit, face, s, y + sill, w, h, {
-      rng,
+    const unit = {
       frame: o.frame,
       grille: kind === 'small' && rng.chance(0.7) && o.ground,
       shutterBox: (kind === 'big' || kind === 'tall') && rng.chance(o.shutterChance ?? 0.45),
       planter: o.planters && kind === 'mid' && rng.chance(0.25),
-    });
+      seed: rng.int(0, 255) % 100,
+    };
+    // (kept back when something still to be placed on this face may stand in their way)
+    if (o.later) o.later.push({ s, w, put: () => windowUnit(kit, face, s, y + sill, w, h, unit) });
+    else windowUnit(kit, face, s, y + sill, w, h, unit);
   }
 }
 
@@ -140,20 +143,25 @@ export function buildHouse(ctx, lot) {
   } else {
     // shed roof sloping toward the back, parapet front
     leanTo(t, cx - hw / 2 - 0.35, cx + hw / 2 + 0.35, cz - hd / 2 - 0.35, cz + hd / 2 + 0.45, yTop + 1.3, 0.13, { color: roof, pattern: PAT.SEAM });
-    t.box(cx, yTop + 0.65, cz - hd / 2 + 0.02, hw, 1.3, 0.04, { color: wall2, pattern: wallPat });
-    t.box(cx - hw / 2 + 0.02, yTop + 0.65, cz, 0.04, 1.3, hd, { color: wall2, pattern: wallPat });
-    t.box(cx + hw / 2 - 0.02, yTop + 0.65, cz, 0.04, 1.3, hd, { color: wall2, pattern: wallPat });
+    // (the side walls cut to the slope: square ones stood up through the roof at the back)
+    const xl = cx - hw / 2, xr = cx + hw / 2, zf = cz - hd / 2, zb = cz + hd / 2, hf = 1.16, hb = Math.max(0.02, 1.16 - 0.13 * hd);
+    t.box(cx, yTop + hf / 2, zf + 0.02, hw, hf, 0.04, { color: wall2, pattern: wallPat });
+    const side = (a, b, ya, yb) => t.quad(V(a[0], yTop, a[1]), V(b[0], yTop, b[1]), V(b[0], yTop + yb, b[1]), V(a[0], yTop + ya, a[1]), wall2, wallPat);
+    side([xl, zf], [xl, zb], hf, hb);
+    side([xr, zb], [xr, zf], hb, hf);
+    side([xl, zb], [xr, zb], hb, hb);
   }
 
   const F = boxFaces(cx, y0, cz, hw, hd);
   // entrance on the front face
   const doorS = rng.pick([1.4, hw - 1.4, hw / 2]);
   const doorColor = rng.pick([0x8a6a4a, 0x5a4a40, 0xe6e2da, 0x7b8a7a, 0x9a6a50, 0x3e4a5a]);
-  door(kit, F.front, doorS, 0, 0.95, 2.1, doorColor, { canopy: rng.chance(0.75) ? trim : null, lamp: true, glass: rng.chance(0.5), seed: rng.int(0, 255) });
+  door(kit, F.front, doorS, 0, 0.95, 2.1, doorColor, { canopy: rng.chance(0.75) ? trim : null, lamp: true, glass: rng.chance(0.5), seed: rng.int(0, 255) % 100 });
   // windows
   const frame = rng.pick([FRAME.alu, FRAME.alu, FRAME.silver, FRAME.white]);
   windowRow(kit, F.front, 0, rng, { skip: [doorS - 0.6, doorS + 0.6], frame, ground: true, shutterChance: 0.5 });
-  windowRow(kit, F.front, f1, rng, { frame });
+  const upstairs = [];
+  windowRow(kit, F.front, f1, rng, { frame, later: upstairs });
   windowRow(kit, F.left, 0, rng, { frame, ground: true, spacing: 3.6 });
   windowRow(kit, F.left, f1, rng, { frame, spacing: 3.6 });
   windowRow(kit, F.right, 0, rng, { frame, ground: true, spacing: 3.6 });
@@ -170,8 +178,8 @@ export function buildHouse(ctx, lot) {
   const solid = rng.chance(0.5);
   if (solid) {
     faceBox(t, bf, bs, by, bw, 1.05, 0.08, 0.95, rng.chance(0.5) ? wall : 0xf2f2ee, wallPat);
-    faceBox(t, bf, bs - bw / 2 + 0.04, by, 0.08, 1.05, 0.9, 0.95, wall, wallPat);
-    faceBox(t, bf, bs + bw / 2 - 0.04, by, 0.08, 1.05, 0.9, 0.95, wall, wallPat);
+    faceBox(t, bf, bs - bw / 2 + 0.04, by, 0.08, 1.05, 0.87, 0.87, wall, wallPat);
+    faceBox(t, bf, bs + bw / 2 - 0.04, by, 0.08, 1.05, 0.87, 0.87, wall, wallPat);
   } else {
     const rc = rng.pick([0x5a5e64, 0xd9dcdc, 0x8a7f72]);
     faceBox(t, bf, bs, by + 1.0, bw, 0.06, 0.06, 0.95, rc);
@@ -179,7 +187,13 @@ export function buildHouse(ctx, lot) {
     for (let i = 0; i <= n; i++) faceBox(t, bf, bs - bw / 2 + (bw * i) / n, by, 0.025, 1.0, 0.025, 0.93, rc);
     for (const e of [-1, 1]) faceBox(t, bf, bs + e * (bw / 2 - 0.02), by, 0.04, 1.0, 0.95, 0.95, rc);
   }
-  windowUnit(kit, bf, bs, by + 0.12, Math.min(1.7, bw - 0.6), 1.85, { rng, frame, shutterBox: rng.chance(0.4) });
+  const bdw = Math.min(1.7, bw - 0.6);
+  windowUnit(kit, bf, bs, by + 0.12, bdw, 1.85, { rng, frame, shutterBox: rng.chance(0.4) });
+  // the other windows up there, where neither the balcony's own nor its side walls stand
+  for (const u of upstairs) {
+    const near = (s, w) => Math.abs(u.s - s) < (u.w + w) / 2 + 0.2;
+    if (bf !== F.front || !(near(bs, bdw) || near(bs - bw / 2, 0.1) || near(bs + bw / 2, 0.1))) u.put();
+  }
   // laundry or futon
   if (rng.chance(0.65)) {
     const a = fp(bf, bs - bw / 2 + 0.2, by + 1.85, 0.55);
@@ -195,7 +209,7 @@ export function buildHouse(ctx, lot) {
   if (rng.chance(0.35)) {
     // futon airing over the railing
     const fc = rng.pick([0xf4f1e8, 0xe9c7c7, 0xc9d8ef, 0xf2e2b0]);
-    faceBox(t, bf, bs + rng.range(-0.3, 0.3), by + 0.55, Math.min(1.9, bw - 0.4), 0.6, 0.18, 1.05, fc);
+    faceBox(t, bf, bs + rng.range(-0.3, 0.3), by + 0.55, Math.min(1.9, bw - 0.4), 0.6, 0.21, 1.065, fc);
   }
 
   // AC units, downpipe, antenna, solar panels
@@ -269,8 +283,11 @@ function yard(ctx, kit, L, rng, h) {
   // path to the door
   paint(ctx, L, doorX - 0.7, 0, doorX + 0.7, h.front, 0xcfc7b6, PAT.PAVING);
   if (hasCar) {
-    parkedCar(kit, padX, Math.min(h.front, 5.6) / 2 + 0.2, Math.PI / 2, rng, yAt);
-    collide(ctx, L, padX, Math.min(h.front, 5.6) / 2 + 0.2, 1.7, 3.6, 1.6);
+    // (one that fits between the street and the wall of the house)
+    const { kind, L: cl } = pickCar(rng, h.front - 0.3);
+    const cz = Math.min(Math.min(h.front, 5.6) / 2 + 0.2, h.front - 0.18 - cl / 2);
+    parkedCar(kit, padX, cz, Math.PI / 2, rng, yAt, kind);
+    collide(ctx, L, padX, cz, 1.7, cl, 1.6);
   } else if (rng.chance(0.6)) {
     bicycle(t, padX, 0, 2.4, Math.PI / 2 + rng.range(-0.2, 0.2), rng.pick([0xd8d8d0, 0x5a8fc4, 0xc44a4a, 0x2f2f2f, 0xe8c84a]), yAt);
   }
@@ -541,20 +558,25 @@ export function buildApartment(ctx, lot) {
   paint(ctx, L, -L.W / 2, 0, L.W / 2, L.D, 0xb4afa5, PAT.GRAVEL);
   for (let i = 0; i < units; i++) bicycle(t, cx - hw / 2 + 1 + i * 1.0, 0, front - 1.6, Math.PI / 2 + rng.range(-0.15, 0.15), rng.pick([0xd8d8d0, 0x5a8fc4, 0xc44a4a, 0x2f2f2f, 0xe8c84a, 0x9fd0a0]), L.yAt);
   if (rng.chance(0.6)) {
-    parkedCar(kit, cx + hw / 4, front / 2, Math.PI / 2 + Math.PI, rng, L.yAt);
-    collide(ctx, L, cx + hw / 4, front / 2, 1.7, 3.6, 1.6);
+    const { kind, L: cl } = pickCar(rng, front - 0.6);
+    const cz0 = Math.min(front / 2, front - 0.35 - cl / 2);
+    parkedCar(kit, cx + hw / 4, cz0, Math.PI / 2 + Math.PI, rng, L.yAt, kind);
+    collide(ctx, L, cx + hw / 4, cz0, 1.7, cl, 1.6);
   }
   const yFn = (lx, lz) => L.yAt(lx, lz);
   blockWall(t, -L.W / 2, 0.15, -L.W / 2 + 2.5, 0.15, yFn, 1.0);
-  blockWall(t, L.W / 2 - 4.5, 0.15, L.W / 2, 0.15, yFn, 1.0);
+  // (a vending machine at the corner of some: the wall leaves a bay for it, open to the street)
+  const vend = rng.chance(0.35);
+  for (const [a, b] of vend ? [[L.W / 2 - 4.5, L.W / 2 - 2.55]] : [[L.W / 2 - 4.5, L.W / 2]]) {
+    blockWall(t, a, 0.15, b, 0.15, yFn, 1.0);
+    collideSeg(ctx, L, a, 0.15, b, 0.15);
+  }
   collideSeg(ctx, L, -L.W / 2, 0.15, -L.W / 2 + 2.5, 0.15);
-  collideSeg(ctx, L, L.W / 2 - 4.5, 0.15, L.W / 2, 0.15);
   blockWall(t, L.W / 2 - 0.08, 0.4, L.W / 2 - 0.08, L.D - 0.2, yFn, 1.2);
   blockWall(t, -L.W / 2, L.D - 0.12, L.W / 2, L.D - 0.12, yFn, 1.3);
   collideSeg(ctx, L, L.W / 2 - 0.08, 0.4, L.W / 2 - 0.08, L.D - 0.2);
   collideSeg(ctx, L, -L.W / 2, L.D - 0.12, L.W / 2, L.D - 0.12);
-  // vending machine at the corner of some apartments
-  if (rng.chance(0.35)) {
+  if (vend) {
     const [vx, vz] = L.toW(L.W / 2 - 1.2, 0.9);
     ctx.vending.push({ x: vx, z: vz, ry: L.ry + Math.PI, seed: rng.int(1, 1e9) });
   }
@@ -597,7 +619,7 @@ export function buildMansion(ctx, lot) {
       if (f >= 1) {
         faceBox(t, F.front, s, y - 0.16, uw - 0.05, 0.2, 1.4, 1.4, 0xe2ded6, PAT.CONCRETE);
         faceBox(t, F.front, s, y + 0.04, uw - 0.05, 1.05, 0.1, 1.4, rng.chance(0.5) ? 0xf0eee8 : tile, PAT.NONE);
-        faceBox(t, F.front, s - uw / 2 + 0.03, y, 0.08, fh - 0.2, 1.38, 1.4, 0xe9e6de);
+        faceBox(t, F.front, s - uw / 2 + 0.03, y, 0.08, fh - 0.2, 1.29, 1.29, 0xe9e6de);
         if (rng.chance(0.4)) {
           const a = fp(F.front, s - uw / 2 + 0.4, y + 1.95, 0.7);
           const b2 = fp(F.front, s + uw / 2 - 0.4, y + 1.95, 0.7);
@@ -625,8 +647,10 @@ export function buildMansion(ctx, lot) {
     const x = -L.W / 2 + 2 + i * 2.8;
     if (x > es - hw / 2 - 2.5) break;
     if (rng.chance(0.7)) {
-      parkedCar(kit, x, front / 2, Math.PI / 2, rng, L.yAt);
-      collide(ctx, L, x, front / 2, 1.7, 3.8, 1.6);
+      const { kind, L: cl } = pickCar(rng, front - 0.4);
+      const cz0 = Math.min(front / 2, front - 0.25 - cl / 2);
+      parkedCar(kit, x, cz0, Math.PI / 2, rng, L.yAt, kind);
+      collide(ctx, L, x, cz0, 1.7, cl, 1.6);
     }
   }
   const yFn = (lx, lz) => L.yAt(lx, lz);
@@ -788,7 +812,7 @@ export function buildSento(ctx, lot) {
   ctx.sento = { L, hw, hd, front, y0, cz };
   const F0 = boxFaces(0, y0, cz, hw + 0.04, hd + 0.04);
   for (const key of ['back', 'left', 'right']) faceBox(t, F0[key], F0[key].len / 2, 0, F0[key].len, 1.2, 0.06, 0.06, 0x5d4636, PAT.BOARDS);
-  for (const [s0, s1] of [[0, hw / 2 - 1.35], [hw / 2 + 1.35, hw + 0.04]]) faceBox(t, F0.front, (s0 + s1) / 2, 0, s1 - s0, 1.2, 0.06, 0.06, 0x5d4636, PAT.BOARDS);
+  for (const [s0, s1] of [[0, hw / 2 - 2.68], [hw / 2 + 1.35, hw + 0.04]]) faceBox(t, F0.front, (s0 + s1) / 2, 0, s1 - s0, 1.2, 0.06, 0.06, 0x5d4636, PAT.BOARDS);
   const kc = 0x5c6674;
   t.push(new THREE.Matrix4().makeTranslation(0, 0, cz).multiply(new THREE.Matrix4().makeRotationY(Math.PI / 2)));
   gableRoof(t, 0, 0, hd, hw, y0 + 4.8, { color: kc, pattern: PAT.KAWARA, wallColor: '#efe7d6', slope: 0.55, ox: 0.8, oz: 0.8, fascia: 0x5d4636, th: 0.22 });

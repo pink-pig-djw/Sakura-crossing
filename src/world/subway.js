@@ -361,8 +361,8 @@ export function buildHall(ctx) {
     const z1 = Math.min(P.z1, z + 10);
     const b = ib(ctx, 252, z);
     b.boxMM(P.x0, yT, z, P.x1, yP, z1, { color: 0xd8d6d0, pattern: PAT.TILE, top: 0xd8d6d0 });
-    b.boxMM(P.x0 - 0.02, yT, z, P.x0 + 0.25, yP - 0.25, z1, { color: 0x2a2c30, skip: 'Y' });
-    b.boxMM(P.x1 - 0.25, yT, z, P.x1 + 0.02, yP - 0.25, z1, { color: 0x2a2c30, skip: 'Y' });
+    b.boxMM(P.x0 - 0.02, yT, z === P.z0 ? z - 0.02 : z, P.x0 + 0.25, yP - 0.25, z1 === P.z1 ? z1 + 0.02 : z1, { color: 0x2a2c30, skip: 'Yy' });
+    b.boxMM(P.x1 - 0.25, yT, z === P.z0 ? z - 0.02 : z, P.x1 + 0.02, yP - 0.25, z1 === P.z1 ? z1 + 0.02 : z1, { color: 0x2a2c30, skip: 'Yy' });
     for (const [x0, x1] of [[P.x0, P.x0 + 0.2], [P.x1 - 0.2, P.x1]]) b.boxMM(x0, yP - 0.004, z, x1, yP + 0.006, z1, { color: 0xf2f2ee });
     for (const xc of [P.x0 + 0.95, P.x1 - 0.95]) b.boxMM(xc - 0.15, yP - 0.004, z, xc + 0.15, yP + 0.012, z1, { color: 0xf0c23a, pattern: PAT.TILE });
   }

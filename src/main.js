@@ -18,7 +18,7 @@ import { AudioEngine } from './systems/audio.js';
 import { buildWorld } from './world/world.js';
 import { updateCrossings } from './world/railway.js';
 import { createPetals, createCats, createBirds, createShells, createSmallAnimations, createTraffic } from './world/life.js';
-import { areaAt, AREAS, shoreZ, STATION, groundH, RIVER, WEIRS, SUBWAY, BOUNDS } from './world/layout.js';
+import { terrainH, areaAt, AREAS, shoreZ, STATION, groundH, RIVER, WEIRS, SUBWAY, BOUNDS } from './world/layout.js';
 import { walkState } from './world/commercial.js';
 import { ambienceAt, PADS, BORE } from './world/routeplan.js';
 import { LapTimer, lapTime } from './systems/laptimer.js';
@@ -230,6 +230,7 @@ addEventListener('keydown', (e) => {
 if (params.has('audit')) {
   AUDIT.on = true;
   window.__audit = AUDIT;
+  window.__terrain = terrainH;
 }
 ui.setProgress(0.02, '町をつくっています');
 const t0 = performance.now();

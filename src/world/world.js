@@ -106,8 +106,8 @@ export async function buildWorld(scene, opts = {}) {
     detail: null,
     window: { material: createWindowMaterial(), castShadow: false },
     road: { material: createRoadMaterial(), castShadow: false },
-    sign: { material: createToonMaterial({ name: 'sign', map: signTex, emissiveFlag: true, alphaTest: 0.5, alphaToCoverage: true }), castShadow: false },
-    sign2: { material: createToonMaterial({ name: 'sign2', map: signTex2, emissiveFlag: true, alphaTest: 0.5, alphaToCoverage: true }), castShadow: false },
+    sign: { material: createToonMaterial({ name: 'sign', map: signTex, emissiveFlag: true, alphaTest: 0.5, alphaToCoverage: true, softGlow: true }), castShadow: false },
+    sign2: { material: createToonMaterial({ name: 'sign2', map: signTex2, emissiveFlag: true, alphaTest: 0.5, alphaToCoverage: true, softGlow: true }), castShadow: false },
     emissive: { material: createToonMaterial({ name: 'emissive', emissiveAll: true, noPattern: true }), castShadow: false },
     // inside shops and stations: lit by ceiling lights, see-through glass in front
     interior: { material: createInteriorMaterial(), castShadow: false, receiveShadow: false },
@@ -257,6 +257,7 @@ export async function buildWorld(scene, opts = {}) {
   streetTrees(ctx);
   forest(ctx);
   ctx.treeFit = fitTrees(ctx);
+  if (AUDIT.on) AUDIT.town = { trees: ctx.trees, poles: ctx.poles, vending: ctx.vending, colliders: ctx.colliders };
   const trees = buildTrees(ctx, ctx.trees);
   ctx.petalEmitters = trees.emitters;
   // leaves stay on their side of walls, gate posts and floors

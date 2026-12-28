@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PAT, col } from '../core/builder.js';
+import { PAT, col, AUDIT } from '../core/builder.js';
 import { RNG } from '../core/rng.js';
 import { activeFoliage, hedgeLeaves, shrub, GARDEN_FLOWERS } from './greenery.js';
 
@@ -63,12 +63,15 @@ export function groundFaceBox(b, face, s, top, w, dd, out, color, yAt, pattern =
   faceBox(b, face, s, y, w, top - y, dd, out, color, pattern, o);
 }
 
-// Quad on a face (flat), with optional explicit uvs
+// Quad on a face (flat), with optional explicit uvs. It always looks out along the face's normal:
+// on a face given left-handed (r running the other way) the quad is turned round, or it would be
+// drawn facing into the wall and never be seen
 export function faceQuad(b, face, s, y, w, h, out, color, pattern = 0, uvs = null) {
-  const bl = fp(face, s - w / 2, y, out);
-  const br = fp(face, s + w / 2, y, out);
-  const tr = fp(face, s + w / 2, y + h, out);
-  const tl = fp(face, s - w / 2, y + h, out);
+  const e = face.r.x * face.n.z - face.r.z * face.n.x < 0 ? -1 : 1;
+  const bl = fp(face, s - (e * w) / 2, y, out);
+  const br = fp(face, s + (e * w) / 2, y, out);
+  const tr = fp(face, s + (e * w) / 2, y + h, out);
+  const tl = fp(face, s - (e * w) / 2, y + h, out);
   b.quad(bl, br, tr, tl, color, pattern, uvs ? { uvs } : {});
 }
 
@@ -86,7 +89,8 @@ export const FRAME = { alu: 0x4d5157, silver: 0xa9adb2, white: 0xe9e8e3, wood: 0
 export function windowUnit(kit, face, s, y, w, h, o = {}) {
   const rng = o.rng;
   const frame = o.frame ?? FRAME.alu;
-  const seed = o.seed ?? (rng ? rng.int(0, 255) : 77);
+  // (a room of a house: the seeds from 100 up are office glazing, shop fronts and car windows)
+  const seed = o.seed ?? (rng ? rng.int(0, 255) % 100 : 77);
   const uvs = [[0, 0], [1, 0], [1, 1], [0, 1]];
   faceQuad(kit.w, face, s, y, w, h, 0.012, 0xffffff, seed, uvs);
   const f = 0.055;
@@ -131,7 +135,7 @@ export function door(kit, face, s, y, w, h, color, o = {}) {
   faceBox(t, face, s + w * 0.36, y + h * 0.45, 0.04, 0.22, 0.05, 0.07, 0xc9c2b0);
   if (o.glass) faceQuad(kit.w, face, s - w * 0.15, y + h * 0.55, w * 0.2, h * 0.35, 0.055, 0xffffff, (o.seed ?? 30) | 0, [[0, 0], [1, 0], [1, 1], [0, 1]]);
   // step
-  faceBox(t, face, s, y - 0.18, w + 0.6, 0.18, 0.6, 0.6, 0xbdb9b0, PAT.CONCRETE);
+  faceBox(t, face, s, y - 0.18, w + 0.6, 0.168, 0.6, 0.6, 0xbdb9b0, PAT.CONCRETE);
   if (o.canopy) {
     faceBox(t, face, s, y + h + 0.25, w + 0.9, 0.07, 0.95, 0.95, o.canopy);
     faceBox(t, face, s, y + h + 0.32, w + 0.9, 0.04, 0.95, 0.95, 0xdcdcd8);
@@ -158,13 +162,16 @@ export function koshiDoor(kit, face, s, y, w, h, wood = 0x6a4b35) {
 // ---------------------------------------------------------------------------
 // roofs
 // ---------------------------------------------------------------------------
+const ROOF_UP = 0.05;
 // Gable roof over a box; ridge along local x. Returns ridge height.
 export function gableRoof(b, cx, cz, w, d, yTop, o) {
   const slope = o.slope ?? 0.45;
   const ox = o.ox ?? 0.45, oz = o.oz ?? 0.5;
   const th = o.th ?? 0.14;
-  const yR = yTop + (d / 2) * slope;
-  const yE = yTop - oz * slope;
+  // (the tiles lie a little over the walls' top edge: level with it, the edge of the wall came
+  // through the roof as a dotted line)
+  const yR = yTop + (d / 2) * slope + ROOF_UP;
+  const yE = yTop - oz * slope + ROOF_UP;
   const x0 = cx - w / 2 - ox, x1 = cx + w / 2 + ox;
   const zE0 = cz - d / 2 - oz, zE1 = cz + d / 2 + oz;
   const L = Math.hypot(d / 2 + oz, yR - yE);
@@ -182,8 +189,8 @@ export function gableRoof(b, cx, cz, w, d, yTop, o) {
   });
   // gable walls
   const wc = o.wallColor, wp = o.wallPattern ?? 0;
-  b.tri(V(cx - w / 2, yTop, cz - d / 2), V(cx - w / 2, yTop, cz + d / 2), V(cx - w / 2, yR, cz), wc, wp);
-  b.tri(V(cx + w / 2, yTop, cz + d / 2), V(cx + w / 2, yTop, cz - d / 2), V(cx + w / 2, yR, cz), wc, wp);
+  b.tri(V(cx - w / 2, yTop, cz - d / 2), V(cx - w / 2, yTop, cz + d / 2), V(cx - w / 2, yR - ROOF_UP, cz), wc, wp);
+  b.tri(V(cx + w / 2, yTop, cz + d / 2), V(cx + w / 2, yTop, cz - d / 2), V(cx + w / 2, yR - ROOF_UP, cz), wc, wp);
   // ridge cap
   b.box(cx, yR + 0.02, cz, w + ox * 2 + 0.05, 0.12, 0.26, { color: o.ridge ?? new THREE.Color(o.color).multiplyScalar(0.8) });
   return yR;
@@ -201,8 +208,8 @@ export function hipRoof(b, cx, cz, w, d, yTop, o) {
   const slope = o.slope ?? 0.45;
   const ov = o.ov ?? 0.5;
   const th = o.th ?? 0.14;
-  const yR = yTop + (d / 2) * slope;
-  const yE = yTop - ov * slope;
+  const yR = yTop + (d / 2) * slope + ROOF_UP;
+  const yE = yTop - ov * slope + ROOF_UP;
   const x0 = cx - w / 2 - ov, x1 = cx + w / 2 + ov, z0 = cz - d / 2 - ov, z1 = cz + d / 2 + ov;
   const r0 = cx - (w - d) / 2, r1 = cx + (w - d) / 2;
   const E1 = V(x0, yE, z0), E2 = V(x1, yE, z0), E3 = V(x1, yE, z1), E4 = V(x0, yE, z1);
@@ -312,7 +319,7 @@ export function bicycle(b0, x, y, z, ry, color = 0xd8d8d0, yFn = null) {
 }
 
 const CAR_COLORS = [0xf2f2ee, 0xd9dbdc, 0xbfc5ca, 0x9bc4c0, 0xe8d6a8, 0xf0c4c4, 0x8fb0d8, 0xc6a5a0, 0x5d6f7e, 0xe9ecef, 0x2f3f5a, 0xb8463e];
-const CAR_SPECS = {
+export const CAR_SPECS = {
   // L, W, belt, roof, hood (front of cabin from the nose), windshield run, rear run, rear overhang
   kei: { L: 3.4, W: 1.48, belt: 0.98, roof: 1.7, hood: 0.62, ws: 0.48, rear: 0.1, rov: 0.06, nose: 0.82 },
   wagon: { L: 4.3, W: 1.7, belt: 0.98, roof: 1.62, hood: 0.95, ws: 0.62, rear: 0.22, rov: 0.08, nose: 0.86 },
@@ -323,6 +330,14 @@ const CAR_SPECS = {
 // Local frame: +x = forward, y = up, z = across. o.pitch / o.roll tilt the car on slopes.
 // A parked car settled on its four wheels on sloping ground. yFn(x, z) gives the
 // ground height in the same frame as (x, z).
+// What stands on a parking space `room` metres deep: a kind, no longer than fits, and its length.
+export function pickCar(rng, room) {
+  const k = rng.weighted(CAR_MIX);
+  const L = CAR_SPECS[k]?.L ?? CAR_SPECS.kei.L;
+  return L <= room ? { kind: k, L } : { kind: 'kei', L: CAR_SPECS.kei.L };
+}
+const CAR_MIX = [['kei', 5], ['wagon', 3], ['sedan', 1.5], ['truck', 2]];
+
 export function parkedCar(kit, x, z, ry, rng, yFn, kind = null, o = {}) {
   const a = 1.2, b = 0.62; // half wheelbase, half track
   const fx = Math.cos(ry), fz = -Math.sin(ry); // car +x (bonnet) in the parent frame
@@ -334,10 +349,14 @@ export function parkedCar(kit, x, z, ry, rng, yFn, kind = null, o = {}) {
 }
 
 export function car(kit, x, y, z, ry, rng, kind = null, o = {}) {
-  const type = kind || rng.weighted([['kei', 5], ['wagon', 3], ['sedan', 1.5], ['truck', 2]]);
+  const type = kind || rng.weighted(CAR_MIX);
   const c = o.color ?? rng.pick(CAR_COLORS);
   const twoTone = type === 'kei' && rng.chance(0.35);
   kit.begin(x, y, z, ry);
+  if (AUDIT.on) {
+    const p = (a, b) => V(a, 0, b).applyMatrix4(kit.t.matrix).toArray(), S = CAR_SPECS[type === 'truck' ? 'kei' : type];
+    AUDIT.cars.push({ tag: AUDIT.tag, type, c: p(0, 0), a: p(S.L / 2, 0), b: p(0, S.W / 2), L: S.L, W: S.W });
+  }
   if (o.pitch || o.roll) {
     const m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(o.roll || 0, 0, o.pitch || 0, 'XYZ'));
     for (const bb of kit.all) bb.push(m);

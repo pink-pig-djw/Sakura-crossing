@@ -548,6 +548,9 @@ export class Pipeline {
   }
 
   render(scene, camera, params = {}) {
+    // (under a ceiling the lamps are the light: not the longer exposure and glow of the night
+    // or the dusk outside, which left a white room or a train with no walls)
+    if (this.indoor > 0) params = { ...params, exposure: (params.exposure ?? 1) * (1 - this.indoor) + Math.min(params.exposure ?? 1, 0.98) * this.indoor, bloom: (params.bloom ?? 1) * (1 - 0.45 * this.indoor) };
     const r = this.renderer;
     const u = this.final.uniforms;
     r.autoClear = false;

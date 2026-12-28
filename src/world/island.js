@@ -264,7 +264,7 @@ function harbour(ctx, map, rng) {
     for (const e of [-0.9, 0.9]) b.box(nx + e, y + 0.9, nz, 0.1, 1.8, 0.1, { color: WOOD_DK });
     b.box(nx, y + 1.45, nz, 2.0, 0.9, 0.08, { color: WOOD });
     const uv = ctx.atlas2.draw('isle-welcome', 512, 230, (c, w, h) => drawBoard(c, w, h, { text: 'ようこそ 凪ノ島へ', sub: 'NAGI ISLAND · 灯台まで徒歩10分', bg: '#fbf6ea', fg: '#2f5878', subColor: '#c0546e', font: FONTS.mincho || FONTS.bold, weather: false }));
-    ctx.builders.get('sign2', nx, nz).quad(V(nx - 0.92, y + 1.04, nz - 0.05), V(nx + 0.92, y + 1.04, nz - 0.05), V(nx + 0.92, y + 1.86, nz - 0.05), V(nx - 0.92, y + 1.86, nz - 0.05), 0xffffff, 0.5, { uvs: [[uv.u1, uv.v0], [uv.u0, uv.v0], [uv.u0, uv.v1], [uv.u1, uv.v1]] });
+    ctx.builders.get('sign2', nx, nz).quad(V(nx + 0.92, y + 1.04, nz - 0.05), V(nx - 0.92, y + 1.04, nz - 0.05), V(nx - 0.92, y + 1.86, nz - 0.05), V(nx + 0.92, y + 1.86, nz - 0.05), 0xffffff, 0.5, { uvs: [[uv.u0, uv.v0], [uv.u1, uv.v0], [uv.u1, uv.v1], [uv.u0, uv.v1]] });
     C.addBox(nx, nz, 1.0, 0.1);
     ctx.interactables.push({ kind: 'sign', x: nx, z: nz - 0.8, y, r: 1.4, label: '案内板を読む', text: '凪ノ島。人口三十人ほどの小さな島。坂の上に白い灯台がある。', secs: 4 });
   }
@@ -317,10 +317,10 @@ function village(ctx, map, rng) {
     ctx.builders.get('window', x0, z0).quad(V(x0 + 1.0, y0 + 0.3, z0 + 0.08), V(x1 - 1.0, y0 + 0.3, z0 + 0.08), V(x1 - 1.0, y0 + 2.3, z0 + 0.08), V(x0 + 1.0, y0 + 2.3, z0 + 0.08), 0xffffff, 33, { uvs: [[0, 0], [1, 0], [1, 1], [0, 1]], flip: true });
     for (let i = 0; i < 8; i++) {
       const xa = x0 + 0.2 + ((x1 - x0 - 0.4) * i) / 8, xb = x0 + 0.2 + ((x1 - x0 - 0.4) * (i + 1)) / 8;
-      b.quad(V(xa, y0 + 2.75, z0 + 0.05), V(xb, y0 + 2.75, z0 + 0.05), V(xb, y0 + 2.45, z0 - 1.2), V(xa, y0 + 2.45, z0 - 1.2), i % 2 ? 0xd8402e : 0xf4f0e6, 0, { double: true });
+      b.quad(V(xa, y0 + 2.5, z0 + 0.05), V(xb, y0 + 2.5, z0 + 0.05), V(xb, y0 + 2.2, z0 - 1.2), V(xa, y0 + 2.2, z0 - 1.2), i % 2 ? 0xd8402e : 0xf4f0e6, 0, { double: true });
     }
     const uv = ctx.atlas2.draw('isle-shop', 512, 128, (c, w, h) => drawBoard(c, w, h, { text: 'なぎの商店', sub: 'たばこ・食料品・氷', bg: '#2f5878', fg: '#fdf8ee', subColor: '#f3c3cf', font: FONTS.mincho || FONTS.bold, weather: false }));
-    const sy = y0 + 2.85;
+    const sy = y0 + 2.52;
     ctx.builders.get('sign2', x0, z0).quad(V(x1 - 0.6, sy, z0 + 0.02), V(x0 + 0.6, sy, z0 + 0.02), V(x0 + 0.6, sy + 0.55, z0 + 0.02), V(x1 - 0.6, sy + 0.55, z0 + 0.02), 0xffffff, 0.5, { uvs: [[uv.u0, uv.v0], [uv.u1, uv.v0], [uv.u1, uv.v1], [uv.u0, uv.v1]] });
     ctx.colliders.addBox((x0 + x1) / 2, (z0 + z1) / 2, (x1 - x0) / 2, (z1 - z0) / 2);
     benchAt(ctx, b, x0 + 1.4, y0 - 0.05, z0 - 1.6, Math.PI, 0x8a6a4a, '店先のベンチに座る');

@@ -307,7 +307,7 @@ function buildPostOffice(ctx, doors) {
     c.textAlign = 'left';
     c.fillText('桜ヶ浜郵便局', hh * 1.1, hh * 0.56);
   });
-  signOnFace(kit, { o: V(P.x0 + 1, 0, P.z1 + 0.27), r: V(1, 0, 0), n: V(0, 0, 1), len: P.x1 - P.x0 - 2 }, (P.x1 - P.x0 - 2) / 2, y + 3.55, 5.4, 1.0, 0.0, nm, 0.7);
+  signOnFace(kit, { o: V(P.x0 + 1, 0, P.z1 + 0.27), r: V(1, 0, 0), n: V(0, 0, 1), len: P.x1 - P.x0 - 2 }, (P.x1 - P.x0 - 2) / 2, y + 3.43, 4.1, 0.77, 0.0, nm, 0.7);
   // the street falls away in front: a landing at the door and steps down to the pavement
   {
     const z0 = P.z1 + 0.25, x0 = dx - 2.2, x1 = dx + 2.2;

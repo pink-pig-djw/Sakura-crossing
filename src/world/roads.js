@@ -131,13 +131,19 @@ export function buildRoads(ctx) {
           const tb = builders.get('toon', bx, bz);
           for (const side of [-1, 1]) {
             const sc = r.c + side * (r.w / 2 + 0.06);
-            let t = s0 + 0.5;
-            while (t < s1 - 0.5) {
-              const t1 = Math.min(t + 2, s1 - 0.5);
-              const x0 = r.axis === 'x' ? t : sc, z0 = r.axis === 'x' ? sc : t;
-              const x1 = r.axis === 'x' ? t1 : sc, z1 = r.axis === 'x' ? sc : t1;
-              const y0 = roadSurfaceY(x0, z0), y1 = roadSurfaceY(x1, z1);
-              tb.wall(x0, z0, x1, z1, Math.min(y0, y1) - 0.05, Math.max(y0, y1) + 0.1, 0.14, { color: 0xc9c6bd, pattern: PAT.CONCRETE });
+            // its stones follow the slope (level ones made a flight of steps of it on a hill) and
+            // ramp down to the road at either end
+            const e0 = s0 + 0.5, e1 = s1 - 0.5;
+            const at = (t, d) => {
+              const x = r.axis === 'x' ? t : sc, z = r.axis === 'x' ? sc : t;
+              const y = roadSurfaceY(x, z) + (t - e0 < 0.1 || e1 - t < 0.1 ? 0.015 : 0.1);
+              return r.axis === 'x' ? new THREE.Vector3(t, y, sc - d) : new THREE.Vector3(sc + d, y, t);
+            };
+            let t = e0;
+            while (t < e1) {
+              const t1 = t === e0 ? Math.min(e0 + 0.45, e1) : e1 - t < 0.5 ? e1 : Math.min(t + 2, e1 - 0.45);
+              if (t1 - t < 0.02) break;
+              tb.slab(at(t, -0.07), at(t1, -0.07), at(t1, 0.07), at(t, 0.07), 0.16, 0xc9c6bd, PAT.CONCRETE);
               t = t1;
             }
           }

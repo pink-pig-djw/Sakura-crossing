@@ -8,14 +8,14 @@ const K = [
   // hour, zenith, horizon, sun(linear mult), skyAmb, groundAmb, haze, glow, cloudLit, cloudShade, waterDeep, waterShallow, night, exposure, bloom
   { h: 0.0, zen: '#081230', hor: '#1d2b52', sun: [0.10, 0.12, 0.2], amb: [0.12, 0.145, 0.27], gnd: [0.08, 0.08, 0.13], haze: '#1c2a50', glow: [0.02, 0.03, 0.06], cl: '#36457a', cs: '#151c3a', wd: '#071630', ws: '#16345a', night: 1, exp: 1.25, bloom: 0.9 },
   { h: 4.6, zen: '#121c45', hor: '#3d4778', sun: [0.08, 0.09, 0.16], amb: [0.2, 0.22, 0.38], gnd: [0.12, 0.12, 0.18], haze: '#3a4472', glow: [0.06, 0.04, 0.08], cl: '#5a5f92', cs: '#222a52', wd: '#0b1c3a', ws: '#1e3e66', night: 0.9, exp: 1.2, bloom: 0.85 },
-  { h: 5.5, zen: '#3b5aa6', hor: '#f4a989', sun: [0.55, 0.32, 0.2], amb: [0.36, 0.36, 0.6], gnd: [0.3, 0.24, 0.28], haze: '#d99a8c', glow: [0.7, 0.35, 0.18], cl: '#ffc4a8', cs: '#8a7db0', wd: '#173a66', ws: '#3c6f8c', night: 0.35, exp: 1.08, bloom: 0.9 },
+  { h: 5.5, zen: '#4a78c4', hor: '#ffb48e', mid: '#ecdccb', midK: 1, opp: '#b9b4cf', side: [0.2, 0.1, 0.05], sun: [0.66, 0.38, 0.22], amb: [0.31, 0.36, 0.56], gnd: [0.27, 0.25, 0.3], haze: '#d2b2b0', glow: [0.7, 0.35, 0.18], cl: '#ffd0b4', cs: '#8a90b8', wd: '#173a66', ws: '#3c6f8c', night: 0.35, exp: 1.08, bloom: 0.9 },
   { h: 6.8, zen: '#3876d8', hor: '#c9e2f2', sun: [0.64, 0.54, 0.4], amb: [0.38, 0.42, 0.66], gnd: [0.36, 0.33, 0.35], haze: '#bcd7ec', glow: [0.45, 0.32, 0.18], cl: '#fff8ee', cs: '#a9b2d8', wd: '#0a3a8a', ws: '#1aa0b0', night: 0, exp: 1.0, bloom: 0.75 },
   { h: 10.0, zen: '#2a6ae0', hor: '#cbe7fa', sun: [0.64, 0.58, 0.44], amb: [0.37, 0.42, 0.66], gnd: [0.38, 0.36, 0.37], haze: '#c2e0f5', glow: [0.32, 0.27, 0.18], cl: '#ffffff', cs: '#acb8e0', wd: '#0a3f98', ws: '#18aab4', night: 0, exp: 1.0, bloom: 0.7 },
   { h: 14.0, zen: '#2c6cde', hor: '#d0e8f8', sun: [0.64, 0.57, 0.43], amb: [0.37, 0.42, 0.66], gnd: [0.39, 0.36, 0.36], haze: '#c8e2f4', glow: [0.34, 0.28, 0.18], cl: '#ffffff', cs: '#aeb8de', wd: '#0a3f98', ws: '#18aab4', night: 0, exp: 1.0, bloom: 0.7 },
-  { h: 16.3, zen: '#3f72cf', hor: '#f3dcc0', sun: [0.7, 0.53, 0.35], amb: [0.38, 0.39, 0.64], gnd: [0.4, 0.33, 0.32], haze: '#e8d6c4', glow: [0.55, 0.36, 0.16], cl: '#fff1d8', cs: '#a9a6cf', wd: '#14427e', ws: '#3a9aa0', night: 0, exp: 1.0, bloom: 0.8 },
-  { h: 17.5, zen: '#465fae', hor: '#ffb27e', sun: [0.78, 0.45, 0.24], amb: [0.36, 0.34, 0.6], gnd: [0.38, 0.28, 0.29], haze: '#f0a888', glow: [0.85, 0.42, 0.16], cl: '#ffcf9e', cs: '#9583b4', wd: '#1f4374', ws: '#4b8d9a', night: 0.1, exp: 1.02, bloom: 0.95 },
-  { h: 18.25, zen: '#2c3a80', hor: '#ff8e6e', sun: [0.55, 0.24, 0.18], amb: [0.36, 0.32, 0.6], gnd: [0.32, 0.22, 0.28], haze: '#d8808a', glow: [0.95, 0.38, 0.22], cl: '#ff9f8c', cs: '#6b5590', wd: '#183a66', ws: '#3d7189', night: 0.45, exp: 1.06, bloom: 1.05 },
-  { h: 19.0, zen: '#1a2458', hor: '#8a6a9a', sun: [0.12, 0.1, 0.2], amb: [0.26, 0.25, 0.46], gnd: [0.18, 0.15, 0.22], haze: '#5e5486', glow: [0.3, 0.14, 0.2], cl: '#9a7aa8', cs: '#3a3468', wd: '#10264c', ws: '#284c70', night: 0.85, exp: 1.12, bloom: 1.0 },
+  { h: 16.3, zen: '#3a72d2', hor: '#f2dcbc', mid: '#bcd2e6', midK: 0.7, opp: '#d2dcea', side: [0.09, 0.055, 0.02], sun: [0.74, 0.55, 0.34], amb: [0.35, 0.39, 0.62], gnd: [0.38, 0.33, 0.33], haze: '#e2d8cc', glow: [0.55, 0.36, 0.16], cl: '#fff1d8', cs: '#a4aed4', wd: '#14427e', ws: '#3a9aa0', night: 0, exp: 1.0, bloom: 0.66 },
+  { h: 17.5, zen: '#3764b4', hor: '#ffa862', mid: '#ecc69a', midK: 1, opp: '#c4bcd2', side: [0.27, 0.13, 0.04], sun: [0.95, 0.52, 0.21], amb: [0.29, 0.35, 0.56], gnd: [0.31, 0.27, 0.31], haze: '#d6b6a6', glow: [0.85, 0.42, 0.16], cl: '#ffd29a', cs: '#8a90be', wd: '#1f4374', ws: '#4b8d9a', night: 0.1, exp: 1.02, bloom: 0.7 },
+  { h: 18.25, zen: '#274a92', hor: '#ff8248', mid: '#e8bc9c', midK: 1, opp: '#8c8cb6', side: [0.3, 0.12, 0.04], sun: [0.8, 0.32, 0.13], amb: [0.25, 0.3, 0.5], gnd: [0.25, 0.22, 0.28], haze: '#a890a2', glow: [0.95, 0.38, 0.18], cl: '#ff9a68', cs: '#6470a4', wd: '#183a66', ws: '#3d7189', night: 0.45, exp: 1.06, bloom: 0.8 },
+  { h: 19.0, zen: '#152a5e', hor: '#d88a6c', mid: '#6f7ea8', midK: 1, opp: '#4a5a8a', side: [0.1, 0.05, 0.03], sun: [0.12, 0.12, 0.2], amb: [0.2, 0.24, 0.43], gnd: [0.14, 0.14, 0.21], haze: '#56628e', glow: [0.3, 0.14, 0.1], cl: '#8a86ac', cs: '#36427a', wd: '#10264c', ws: '#284c70', night: 0.85, exp: 1.12, bloom: 1.0 },
   { h: 20.0, zen: '#0c1638', hor: '#26345e', sun: [0.1, 0.12, 0.2], amb: [0.13, 0.155, 0.29], gnd: [0.08, 0.08, 0.13], haze: '#223058', glow: [0.03, 0.03, 0.06], cl: '#3c4a7c', cs: '#161e40', wd: '#081834', ws: '#16345a', night: 1, exp: 1.22, bloom: 0.9 },
   { h: 24.0, zen: '#081230', hor: '#1d2b52', sun: [0.10, 0.12, 0.2], amb: [0.12, 0.145, 0.27], gnd: [0.08, 0.08, 0.13], haze: '#1c2a50', glow: [0.02, 0.03, 0.06], cl: '#36457a', cs: '#151c3a', wd: '#071630', ws: '#16345a', night: 1, exp: 1.25, bloom: 0.9 },
 ];
@@ -28,12 +28,12 @@ const K = [
 const GRADE = [
   { h: 0.0, st: [0.98, 0.98, 1.04], al: 1.0, ct: [0.72, 0.74, 0.86], dif: 0.36, top: [0.86, 0.87, 0.96], sht: [0.0, 0.006, 0.03], lt: [0.012, 0.006, -0.01], leak: 0, rays: 0 },
   { h: 4.8, st: [0.98, 0.98, 1.04], al: 1.0, ct: [0.72, 0.74, 0.86], dif: 0.36, top: [0.86, 0.87, 0.96], sht: [0.0, 0.006, 0.03], lt: [0.012, 0.006, -0.01], leak: 0, rays: 0 },
-  { h: 5.8, st: [1.0, 0.96, 1.04], al: 0.9, ct: [0.68, 0.64, 0.78], dif: 0.34, top: [0.9, 0.86, 0.97], sht: [0.015, 0.0, 0.035], lt: [0.04, 0.02, -0.02], leak: 0.3, rays: 0.55 },
+  { h: 5.8, st: [0.98, 0.98, 1.03], al: 0.86, ct: [0.64, 0.64, 0.78], dif: 0.3, top: [0.88, 0.9, 0.98], sht: [0.0, 0.004, 0.03], lt: [0.04, 0.02, -0.02], leak: 0.26, rays: 0.55 },
   { h: 7.6, st: [0.99, 0.99, 1.03], al: 0.85, ct: [0.64, 0.67, 0.8], dif: 0.24, top: [0.88, 0.92, 1.0], sht: [0.004, 0.002, 0.03], lt: [0.022, 0.012, -0.015], leak: 0.16, rays: 0.3 },
   { h: 15.6, st: [0.99, 0.99, 1.03], al: 0.85, ct: [0.64, 0.67, 0.8], dif: 0.24, top: [0.88, 0.92, 1.0], sht: [0.004, 0.002, 0.03], lt: [0.022, 0.012, -0.015], leak: 0.16, rays: 0.3 },
-  { h: 17.3, st: [1.0, 0.96, 1.03], al: 0.82, ct: [0.68, 0.63, 0.76], dif: 0.32, top: [0.9, 0.87, 0.97], sht: [0.015, 0.0, 0.035], lt: [0.045, 0.02, -0.03], leak: 0.32, rays: 0.6 },
-  { h: 18.3, st: [1.0, 0.95, 1.04], al: 0.86, ct: [0.68, 0.61, 0.76], dif: 0.36, top: [0.86, 0.84, 0.96], sht: [0.02, 0.0, 0.04], lt: [0.05, 0.02, -0.03], leak: 0.34, rays: 0.65 },
-  { h: 19.3, st: [0.97, 0.96, 1.06], al: 0.95, ct: [0.7, 0.7, 0.84], dif: 0.38, top: [0.84, 0.85, 0.96], sht: [0.01, 0.004, 0.045], lt: [0.02, 0.01, -0.01], leak: 0, rays: 0 },
+  { h: 17.3, st: [0.97, 0.98, 1.03], al: 0.72, ct: [0.64, 0.64, 0.77], dif: 0.28, top: [0.88, 0.9, 0.98], sht: [0.0, 0.003, 0.03], lt: [0.045, 0.02, -0.03], leak: 0.15, rays: 0.5 },
+  { h: 18.3, st: [0.97, 0.98, 1.04], al: 0.76, ct: [0.62, 0.62, 0.77], dif: 0.32, top: [0.84, 0.86, 0.97], sht: [0.0, 0.004, 0.034], lt: [0.05, 0.018, -0.03], leak: 0.18, rays: 0.65 },
+  { h: 19.3, st: [0.95, 0.98, 1.05], al: 0.95, ct: [0.68, 0.7, 0.84], dif: 0.36, top: [0.84, 0.86, 0.97], sht: [0.0, 0.006, 0.038], lt: [0.02, 0.01, -0.01], leak: 0, rays: 0 },
   { h: 20.2, st: [0.98, 0.98, 1.04], al: 1.0, ct: [0.72, 0.74, 0.86], dif: 0.36, top: [0.86, 0.87, 0.96], sht: [0.0, 0.006, 0.03], lt: [0.012, 0.006, -0.01], leak: 0, rays: 0 },
   { h: 24.0, st: [0.98, 0.98, 1.04], al: 1.0, ct: [0.72, 0.74, 0.86], dif: 0.36, top: [0.86, 0.87, 0.96], sht: [0.0, 0.006, 0.03], lt: [0.012, 0.006, -0.01], leak: 0, rays: 0 },
 ];
@@ -48,6 +48,11 @@ function prep(k) {
     h: k.h,
     zen: c(k.zen),
     hor: c(k.hor),
+    // (by day and at night the plain gradient: the middle band a mix of the two)
+    mid: k.mid ? c(k.mid) : c(k.hor).lerp(c(k.zen), 0.46),
+    midK: k.midK ?? 0,
+    opp: c(k.opp ?? k.hor),
+    side: v(k.side ?? [0, 0, 0]),
     sun: v(k.sun),
     amb: v(k.amb),
     gnd: v(k.gnd),
@@ -133,6 +138,10 @@ export class TimeOfDay {
     const L = (key, target) => target.copy(a[key]).lerp(b[key], t);
     L('zen', G.uZenith.value);
     L('hor', G.uHorizon.value);
+    L('mid', G.uSkyMid.value);
+    L('opp', G.uHorizonOpp.value);
+    L('side', G.uSideFill.value);
+    G.uMidK.value = a.midK + (b.midK - a.midK) * t;
     L('amb', G.uSkyAmb.value);
     L('gnd', G.uGroundAmb.value);
     L('haze', G.uHazeColor.value);

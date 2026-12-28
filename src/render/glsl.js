@@ -376,9 +376,19 @@ vec3 wetSheen(vec3 col, vec3 N, vec3 wp, float w, float pd) {
   return mix(col, sky * 0.85 * (1.0 - 0.6 * uNight), clamp(k, 0.0, 0.7));
 }
 
+// the light of the whole sky on a face: cool from above, the ground's from below, and at the ends
+// of the day the glow of the sunset side on what is turned to it, in the shade as well: walls
+// facing west warm, those facing east left cool (one even purple made every street flat)
+uniform vec3 uSideFill;
+vec3 ambientAt(vec3 N) {
+  vec2 sh = normalize(uSunDir.xz + 1e-4);
+  float w = dot(N.xz, sh) * 0.5 + 0.5;
+  return mix(uGroundAmb, uSkyAmb, N.y * 0.5 + 0.5) + uSideFill * w * w;
+}
+
 vec3 hazeColorFor(vec3 viewDir) {
   float s = max(dot(viewDir, uSunDir), 0.0);
-  return uHazeColor + uSunGlow * (pow(s, 6.0) * 0.6);
+  return uHazeColor + uSunGlow * (pow(s, 6.0) * 0.6 + pow(s, 2.0) * 0.14);
 }
 
 vec3 applyHaze(vec3 col, vec3 wp) {
@@ -400,7 +410,7 @@ vec3 toonShade(vec3 albedo, vec3 N, float shadow, float softness, float wrap) {
   float ndl = dot(N, uSunDir);
   float lam = smoothstep(-softness + wrap, softness + wrap, ndl);
   float L = lam * shadow;
-  vec3 amb = mix(uGroundAmb, uSkyAmb, N.y * 0.5 + 0.5);
+  vec3 amb = ambientAt(N);
   // sunlit: the sun dominates the sky fill, so lit faces stay warm and clear
   vec3 lit = albedo * (amb * uAmbLit + uSunColor);
   // second (highlight) tone on faces turned to the sun

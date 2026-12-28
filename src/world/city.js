@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RNG } from '../core/rng.js';
-import { ChunkedBuilders, PAT } from '../core/builder.js';
+import { ChunkedBuilders, PAT, AUDIT } from '../core/builder.js';
 import { Atlas, FONTS, drawBoard } from '../render/atlas.js';
 import { createToonMaterial, createInteriorMaterial } from '../render/materials.js';
 import { Kit, boxFaces, faceBox, faceQuad, fp, signOnFace, acUnit, koshiDoor, windowUnit, parkedCar } from './kit.js';
@@ -180,12 +180,14 @@ function tower(ctx, o) {
       if (o.style !== 'brick') for (let f = 1; f < floors; f++) faceBox(kit.d, face, len / 2, g + (f - 1) * fh + 0.68, len + 0.06, 0.12, 0.2, 0.18, 0xe6e2da);
     }
     // the shops along its foot
-    const shops = o.shops?.[k];
+    const shops = o.shops?.[k], eaves = [];
+    // (boards hang in front of the glass front's mullions, not behind them)
+    const off = o.style === 'glass' ? 0.36 : 0.2;
     if (shops) {
       const n = shops.length, each = (len - 0.4) / n;
       shops.forEach((shop, i) => {
         const s0 = 0.2 + i * each + 0.15, s1 = 0.2 + (i + 1) * each - 0.15;
-        storefront(ctx, kit, face, 0, g, shop, rng, { lobby: false, s0, s1 });
+        eaves.push([s0 - 0.25, s1 + 0.25, storefront(ctx, kit, face, 0, g, shop, rng, { lobby: false, s0, s1 })]);
         const p = fp(face, (s0 + s1) / 2, 0, 1.3);
         ctx.interactables.push({ kind: 'shop', x: p.x, z: p.z, r: 1.7, y: W, label: `${shop.name}をのぞく`, shop: shop.name, shopKind: 'city', text: shop.sub });
         // the light the window throws on the pavement
@@ -197,7 +199,7 @@ function tower(ctx, o) {
     for (const s of o.bands?.[k] ?? []) {
       const uv = s.uv ?? hSign(ctx.atlas2, s.t, s.sub, s.bg, s.fg, { font: s.font });
       const bw = Math.min(len - 0.5, s.w ?? len - 0.7), bh = s.h ?? 0.92;
-      signOnFace(kit, face, s.s ?? len / 2, g + ((s.f ?? 1) - 1) * fh + (s.dy ?? 0.06), bw, bh, 0.2, uv, s.glow ?? 1.0, 0x2e3036);
+      signOnFace(kit, face, s.s ?? len / 2, g + ((s.f ?? 1) - 1) * fh + (s.dy ?? 0.06), bw, bh, off, uv, s.glow ?? 1.0, 0x2e3036);
     }
     for (const s of o.blades?.[k] ?? []) {
       const uv = vSign(ctx.atlas2, s.t, s.bg, s.fg, s);
@@ -206,7 +208,7 @@ function tower(ctx, o) {
     }
     for (const s of o.ads?.[k] ?? []) {
       const sw = Math.min(len - 0.6, s.w), sh = s.h ?? sw * 0.5;
-      signOnFace(kit, face, s.at ?? len / 2, s.y, sw, sh, 0.24, adPanel(ctx.atlas2, s.id, 512, Math.round((512 * sh) / sw)), 1.0, 0x2e3036);
+      signOnFace(kit, face, s.at ?? len / 2, s.y, sw, sh, off + 0.04, adPanel(ctx.atlas2, s.id, 512, Math.round((512 * sh) / sw)), 1.0, 0x2e3036);
     }
     // the small tenants: blade signs up the wall at all heights, lettering in the windows,
     // a lit box over the pavement by each door
@@ -228,11 +230,17 @@ function tower(ctx, o) {
       }
       if (!z) for (let f = 1; f < Math.min(floors, 5); f++) if (rng.chance(0.55)) {
         const [tx, sub2, bg, fg] = rng.pick(BOARDS), bw = Math.min(len * 0.62, rng.range(5, 9)), bs = rng.range(bw / 2 + 0.5, len - bw / 2 - 0.5), by = g + (f - 1) * fh + 0.02;
-        if (!inClear(bs, by, 1.5) || Math.abs(bs - (c0[0] + c0[1]) / 2) > (c0[1] - c0[0] + bw) / 2) signOnFace(kit, face, bs, by, bw, bw / 6.2, 0.22, hSign(ctx.atlas2, tx, sub2, bg, fg, { w: 400, h: 65 }), 1.05, 0x2e3036);
+        if (!inClear(bs, by, 1.5) || Math.abs(bs - (c0[0] + c0[1]) / 2) > (c0[1] - c0[0] + bw) / 2) signOnFace(kit, face, bs, by, bw, bw / 6.2, off + 0.02, hSign(ctx.atlas2, tx, sub2, bg, fg, { w: 400, h: 65 }), 1.05, 0x2e3036);
       }
       for (let i = 0; i < Math.round(len / 7); i++) {
         const s = 1.2 + ((len - 2.4) * (i + rng.range(0.2, 0.8))) / Math.round(len / 7), [tx, bg, fg] = rng.pick(TENANTS);
-        bladeSign(kit, face, s, 2.65, 0.72, 0.72, 0.95, ctx.atlas2.draw('cube:' + tx, 72, 72, (c, w2, h2) => drawBoard(c, w2, h2, { text: tx.slice(0, 2), bg, fg, weather: false })), 1.0, 0x2e3036);
+        // (out past the edge of the canopy or awning, on an arm over it: hung where it was, the
+        // canopy cut the corner off it)
+        let reach = 0.5;
+        for (const [a, b, r] of eaves) if (s > a - 0.1 && s < b + 0.1) reach = Math.max(reach, r);
+        const so = reach + 0.44;
+        faceBox(kit.d, face, s, 3.41, 0.05, 0.05, so + 0.3, so + 0.3, 0x2e3036);
+        bladeSign(kit, face, s, 2.65, 0.72, 0.72, so, ctx.atlas2.draw('cube:' + tx, 72, 72, (c, w2, h2) => drawBoard(c, w2, h2, { text: tx.slice(0, 2), bg, fg, weather: false })), 1.0, 0x2e3036);
       }
     }
     // neon up the corners and along the parapet
@@ -1092,7 +1100,7 @@ function beyond(ctx) {
     far.box(x, Y + H / 2, z, w, H, d, { color: rng.pick([0xb8c0c8, 0xc8c4bc, 0xa8b0ba, 0xd4d0c8]) });
     for (let k = 0; k < 7; k++) {
       const s = rng.pick([-1, 1]), y = Y + rng.range(6, H - 2), side = rng.chance(0.5);
-      fe.box(side ? x + s * (w / 2 + 0.1) : x + rng.range(-w / 2 + 2, w / 2 - 2), y, side ? z + rng.range(-d / 2 + 2, d / 2 - 2) : z + s * (d / 2 + 0.1), side ? 0.1 : rng.range(3, 9), 1.1, side ? rng.range(3, 9) : 0.1, { color: rng.pick([0xffe8b8, 0xfff4e0, 0xd8e8ff]) });
+      fe.box(side ? x + s * (w / 2 + 0.1 + k * 0.03) : x + rng.range(-w / 2 + 2, w / 2 - 2), y, side ? z + rng.range(-d / 2 + 2, d / 2 - 2) : z + s * (d / 2 + 0.1 + k * 0.03), side ? 0.1 : rng.range(3, 9), 1.1, side ? rng.range(3, 9) : 0.1, { color: rng.pick([0xffe8b8, 0xfff4e0, 0xd8e8ff]) });
     }
   }
   // 花見台タワー, lit at night
@@ -1183,7 +1191,7 @@ function furniture(ctx) {
     ctx.colliders.addBox(x, -20.4, 0.08, 0.8, 0, W + 2);
     ctx.interactables.push({ kind: 'map', x: x + f * 0.9, z: -20.4, r: 1.2, y: W, label: '街の地図を見る' });
   }
-  ctx.vending.push({ x: 197.6, z: -63.0, ry: 0, seed: 31 }, { x: 236.4, z: 56.8, ry: 0, seed: 32 }, { x: 335.2, z: 47, ry: 0, seed: 33, n: 1 });
+  ctx.vending.push({ x: 202.4, z: -62.0, ry: Math.PI, seed: 31 }, { x: 236.4, z: 56.8, ry: 0, seed: 32 }, { x: 335.2, z: 47, ry: 0, seed: 33, n: 1 });
 }
 
 // ---------------------------------------------------------------------------
@@ -1229,6 +1237,7 @@ export function buildCity(ctx0, scene) {
     for (const it of list) ctx.interactables.push({ ...it, y: v.y });
     ctx.colliders.addBox(v.x, v.z, 0.45, 0.8, 0, v.y + 1.9, v.y - 1);
   }
+  if (AUDIT.on) AUDIT.city = { trees: ctx.trees, vending: ctx.vending, colliders: ctx.colliders };
   const trees = buildTrees(ctx, ctx.trees);
   buildFoliageMeshes(foliage, group);
   useFoliage(null);

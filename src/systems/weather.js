@@ -167,6 +167,9 @@ export class Weather {
     // the sky: grey, a little darker toward the top; the horizon pales into the rain
     overcast(G.uZenith.value, c * 0.9, 0.72 + 0.1 * night);
     overcast(G.uHorizon.value, c * 0.85, 0.82 + 0.08 * night);
+    overcast(G.uSkyMid.value, c * 0.88, 0.76 + 0.1 * night);
+    overcast(G.uHorizonOpp.value, c * 0.85, 0.82 + 0.08 * night);
+    G.uSideFill.value.multiplyScalar(1 - 0.9 * c);
     overcast(G.uCloudLit.value, c * 0.92, 0.7);
     overcast(G.uCloudShade.value, c * 0.8, 0.82);
     overcast(G.uHazeColor.value, c * 0.75, 0.88);

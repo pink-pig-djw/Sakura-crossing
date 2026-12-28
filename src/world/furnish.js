@@ -142,8 +142,8 @@ export function shelving(b, rng, len, h, depth, o = {}) {
   const bw = len / bays;
   const n = o.shelves ?? Math.max(2, Math.floor((h - base - T) / 0.33));
   const backC = o.back ?? shade(col, 0.82), pat = o.pattern ?? 0;
-  b.boxMM(0, 0, -depth, len, h, -depth + 0.012, { color: backC, skip: 'z' });
-  b.boxMM(0, 0, -depth + 0.012, len, base, -0.02, { color: shade(col, 0.7), skip: 'z' });
+  b.boxMM(0.004, 0, -depth, len - 0.004, h - T, -depth + 0.012, { color: backC, skip: 'z' });
+  b.boxMM(0.004, 0, -depth + 0.012, len - 0.004, base - 0.004, -0.02, { color: shade(col, 0.7), skip: 'z' });
   b.boxMM(0, h - T, -depth, len, h, 0, { color: col, pattern: pat });
   for (let i = 0; i <= bays; i++) {
     const xa = Math.max(0, i * bw - T / 2), xb = Math.min(len, i * bw + T / 2);

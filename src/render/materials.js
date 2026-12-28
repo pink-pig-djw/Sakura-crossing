@@ -15,6 +15,12 @@ export const G = {
   uNight: { value: 0 },
   uZenith: { value: new THREE.Color(0.1, 0.25, 0.75) },
   uHorizon: { value: new THREE.Color(0.65, 0.8, 0.95) },
+  // at the two ends of the day: the sky's middle band (and how much of it shows), the horizon
+  // away from the sun, and the glow of the sunset side on whatever faces it (see LIGHTING)
+  uSkyMid: { value: new THREE.Color(0.8, 0.8, 0.8) },
+  uMidK: { value: 0 },
+  uHorizonOpp: { value: new THREE.Color(0.65, 0.8, 0.95) },
+  uSideFill: { value: new THREE.Color(0, 0, 0) },
   uCloudLit: { value: new THREE.Color(1, 1, 1) },
   uCloudShade: { value: new THREE.Color(0.6, 0.65, 0.85) },
   uStars: { value: 0 },
@@ -92,6 +98,17 @@ varying vec2 vUv;
 varying float vPattern;
 varying vec3 vWorldPos;
 varying vec3 vNormalW;
+`;
+
+// Drawn a little nearer than it is, along the line of sight, so that one surface wins over
+// another in the same plane. (Not polygonOffset: that grows with the slope of a face, and one
+// seen nearly edge-on, a shelf board or a road far off, was pulled metres forward, through the
+// wall or over the wheels of the cars in front of it.)
+const NEARER = (share) => /* glsl */ `
+  {
+    float eye = max(length(mvPosition.xyz), 0.3);
+    gl_Position = projectionMatrix * vec4(mvPosition.xyz * (1.0 - (${share})), 1.0);
+  }
 `;
 
 const VERT_MAIN = /* glsl */ `
@@ -244,7 +261,12 @@ export function createToonMaterial(opts = {}) {
           #endif
         #endif
         col = wetSheen(col, N, vWorldPos, wet, pd);
-        col += lampLight(lit, vWorldPos, N, wet, pd);
+        #ifdef EMISSIVE_FLAG
+          // (a lit board is not lit again by the lamp beside it: its lettering went white)
+          col += lampLight(lit, vWorldPos, N, wet, pd) * (1.0 - 0.9 * clamp(glow, 0.0, 1.0));
+        #else
+          col += lampLight(lit, vWorldPos, N, wet, pd);
+        #endif
         col = applyHaze(col, vWorldPos);
         gl_FragColor = vec4(col, max(uOutline, uReflPass) * cov);
       }
@@ -280,9 +302,39 @@ export function createWindowMaterial() {
         vec3 N = normalize(vNormalW);
         vec3 V = normalize(cameraPosition - vWorldPos);
         float sh = getShadowMask();
+        if (abs(vPattern - 234.0) < 0.5) {
+          // a round convex street mirror: the sky, the houses along the street and the road, bent
+          vec2 q = uv * 2.0 - 1.0;
+          float r2 = dot(q, q);
+          if (r2 > 1.0) discard;
+          vec3 T = normalize(cross(vec3(0.0, 1.0, 0.0), N) + 1e-5);
+          vec3 n2 = normalize(N + (T * q.x + cross(N, T) * q.y) * 0.8);
+          vec3 R = reflect(-V, n2);
+          float day = 1.0 - uNight * 0.7;
+          vec3 light = (uSkyAmb + uSunColor * 0.55) * 1.1;
+          vec3 m = mix(uHorizon, uZenith, pow(clamp(R.y, 0.0, 1.0), 0.45));
+          float az = atan(R.x, R.z) * 5.5;
+          float h1 = hash12(vec2(floor(az), 3.0)), h2 = hash12(vec2(floor(az), 9.0));
+          float top = 0.1 + 0.24 * h1;
+          vec3 house = mix(vec3(0.86, 0.8, 0.7), h2 > 0.62 ? vec3(0.5, 0.66, 0.44) : vec3(0.72, 0.76, 0.8), step(0.4, h2));
+          if (h2 > 0.85) house = vec3(0.98, 0.72, 0.82);
+          m = mix(m, house * light, step(R.y, top));
+          m = mix(m, house * light * 0.6, step(R.y, top) * step(top - 0.045, R.y));
+          m = mix(m, vec3(0.5, 0.51, 0.55) * light, step(R.y, -0.03));
+          m = mix(m, vec3(0.85) * light, step(R.y, -0.03) * step(abs(R.y + 0.2), 0.018));
+          m *= (0.96 - 0.3 * r2 * r2) * day;
+          m += vec3(0.4) * smoothstep(0.03, 0.0, abs(length(q - vec2(-0.12, -0.1)) - 0.78) - 0.025) * step(q.x - q.y, -0.75) * day;
+          m = applyHaze(m, vWorldPos);
+          gl_FragColor = vec4(m, max(uOutline, uReflPass));
+          return;
+        }
         // reflected sky gradient (darker toward the bottom like a painted window)
         vec3 refl = mix(uHorizon * 0.55 + vec3(0.03, 0.04, 0.06), uZenith * 0.75 + uHorizon * 0.25, smoothstep(0.0, 1.0, uv.y));
         refl = mix(refl * 0.55, refl, 0.35 + 0.65 * sh);
+        // a low sun caught in the pane
+        vec3 Rw = reflect(-V, N);
+        float glint = pow(max(dot(Rw, uSunDir), 0.0), 14.0) * (1.0 - uNight) * smoothstep(0.42, 0.12, uSunDir.y);
+        refl += (uSunGlow * 1.7 + uSunColor * 0.7) * glint;
         // interior color: dark blue-grey
         vec3 inside = vec3(0.08, 0.1, 0.14);
         float fres = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 2.0);
@@ -329,7 +381,7 @@ export function createWindowMaterial() {
           float blind = step(my, Hm) * step(Hm * (1.0 - rnd * 0.8) - 0.2, my);
           vec3 blindCol = vec3(0.82, 0.8, 0.74) * (0.85 + 0.15 * step(0.5, fract(my * 12.0)));
           vec3 refl2 = mix(uHorizon * 0.6 + vec3(0.04, 0.05, 0.07), uZenith * 0.7 + uHorizon * 0.3, clamp((vWorldPos.y - 3.0) / 30.0, 0.0, 1.0));
-          refl2 = mix(refl2 * 0.6, refl2, 0.3 + 0.7 * sh);
+          refl2 = mix(refl2 * 0.6, refl2, 0.3 + 0.7 * sh) + (uSunGlow * 1.7 + uSunColor * 0.7) * glint;
           vec3 c3 = mix(inside2, blindCol * mix(uSkyAmb, uSkyAmb + uSunColor, 0.5 * sh + 0.2), blind * 0.85);
           c3 = mix(c3, refl2, 0.35 + 0.45 * fres);
           // night: about half of the bays lit
@@ -508,13 +560,11 @@ export function createRoadMaterial() {
     lights: true,
     vertexColors: true,
     uniforms,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -2,
     vertexShader: /* glsl */ `
       ${VERT_COMMON}
       void main() {
         ${VERT_MAIN}
+        ${NEARER('min(0.004 + 0.0006 * eye, 0.014)')}
       }
     `,
     fragmentShader: /* glsl */ `
@@ -868,13 +918,11 @@ export function createPaddyMaterial() {
     lights: true,
     vertexColors: true,
     uniforms,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -1,
     vertexShader: /* glsl */ `
       ${VERT_COMMON}
       void main() {
         ${VERT_MAIN}
+        ${NEARER('min(0.003 + 0.0005 * eye, 0.01)')}
       }
     `,
     fragmentShader: /* glsl */ `
@@ -931,14 +979,12 @@ export function createInteriorMaterial(opts = {}) {
     // A room's ceiling often lies in the plane of the underside of the building above it
     // (a tower on a podium, an upper floor): drawn a hair nearer, the room's surfaces win from
     // inside instead of flickering with the outer shell (from outside they face away, unseen)
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -2,
     side: opts.side ?? THREE.FrontSide,
     vertexShader: /* glsl */ `
       ${VERT_COMMON}
       void main() {
         ${VERT_MAIN}
+        ${NEARER('0.012 / eye')}
       }
     `,
     fragmentShader: /* glsl */ `
@@ -968,9 +1014,12 @@ export function createInteriorMaterial(opts = {}) {
         // soft top light with a painted two-tone step on faces turned away from it
         vec3 Ld = normalize(vec3(0.35, 0.85, 0.4));
         float ndl = dot(N, Ld);
-        float lit = mix(0.74, 1.0, smoothstep(-0.12, 0.12, ndl));
+        float lit = mix(0.72, 0.96, smoothstep(-0.12, 0.12, ndl));
         float up = N.y * 0.5 + 0.5;
-        vec3 col = albedo * uLight * lit * (0.82 + 0.22 * up);
+        // (short of white, and the walls either side of a corner a shade apart: a white room ran
+        // together into one blank glare)
+        lit *= 1.0 - 0.075 * abs(N.x);
+        vec3 col = albedo * uLight * lit * (0.77 + 0.23 * up);
         // ceilings slightly cooler / darker, like light bouncing from the floor
         col *= mix(vec3(1.0), vec3(0.86, 0.88, 0.95), smoothstep(-0.6, -0.95, N.y));
         col = mix(col, albedo * 1.25, clamp(emis, 0.0, 1.0));
@@ -1135,7 +1184,7 @@ export function createFoliageMaterial(tex, opts = {}) {
         float ndl = dot(N, uSunDir) + (tv - 0.8) * uRelief;
         float lam = smoothstep(-uSoft + uWrap, uSoft + uWrap, ndl);
         float L = lam * sh;
-        vec3 amb = mix(uGroundAmb, uSkyAmb, N.y * 0.5 + 0.5) * uAmbTint;
+        vec3 amb = ambientAt(N) * uAmbTint;
         vec3 lit = albedo * (amb * uAmbLit + uSunColor * 1.04);
         lit += albedo * uSunColor * 0.12 * smoothstep(0.5, 0.7, ndl);
         vec3 shade = max(mix(vec3(luma(albedo)), albedo, uShadeSat), 0.0) * amb * uShadowTint;
@@ -1515,7 +1564,7 @@ export function createCharacterMaterial(opts = {}) {
         float sh = mix(1.0, getShadowMask(), uSelfShadow);
         float ndl = dot(N, uSunDir);
         float L = smoothstep(-uSoft + uWrap, uSoft + uWrap, ndl) * sh;
-        vec3 amb = mix(uGroundAmb, uSkyAmb, N.y * 0.5 + 0.5);
+        vec3 amb = ambientAt(N);
         // shadow side: the scene's sky ambient tinted toward the model's shade colour
         float ambLum = dot(amb, vec3(0.299, 0.587, 0.114));
         vec3 shadeCol = mix(amb, uShade * ambLum * 1.25, uShadeMix) * 0.85;

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RNG } from '../core/rng.js';
 import { ChunkedBuilders, MeshBuilder, PAT } from '../core/builder.js';
-import { createToonMaterial, G } from '../render/materials.js';
+import { createToonMaterial, createGlassMaterial, G } from '../render/materials.js';
 import { FONTS, fitText } from '../render/atlas.js';
 import { gableRoof, boxFaces, faceQuad } from './kit.js';
 import { officeGlass } from './commercial.js';
@@ -148,7 +148,7 @@ function interior(ctx, mats) {
     return m;
   };
   add(b, mats.car, { cast: true });
-  add(glass, ctx.materials.glass.material, { order: 3 });
+  add(glass, mats.pane, { order: 3 });
   add(lit, ctx.materials.emissive.material);
   add(ads, mats.sign);
   // straps, swaying with the train
@@ -168,7 +168,7 @@ function interior(ctx, mats) {
   lg.quad(V(0, 0.8, -dw / 2 + 0.08), V(0, 0.8, dw / 2 - 0.08), V(0, 1.72, dw / 2 - 0.08), V(0, 1.72, -dw / 2 + 0.08), 0xffffff, 0, { uvs: UVS });
   const count = CARS.length * DOORS.length * 4;
   const leaves = new THREE.InstancedMesh(lf.toGeometry(), mats.car, count);
-  const panes = new THREE.InstancedMesh(lg.toGeometry(), ctx.materials.glass.material, count);
+  const panes = new THREE.InstancedMesh(lg.toGeometry(), mats.pane, count);
   panes.renderOrder = 3;
   for (const m of [leaves, panes]) {
     m.frustumCulled = false;
@@ -333,11 +333,23 @@ function landscape(ctx) {
     for (let j = 0; j < 5; j++) fe.box(x - s * (bw / 2 + 0.1), rng.range(5, H - 3), -w + rng.range(-bw / 2 + 2, bw / 2 - 2), 0.1, 1.2, rng.range(3, 8), { color: 0xffe8b8 });
   }
   // hills at the town's end (the tunnel comes out of them) and all along the horizon
-  const hill = (x, w, r, h, c) => {
-    const g = new THREE.SphereGeometry(1, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2);
-    B(x, w).geom(g, new THREE.Matrix4().compose(V(x, -2, -w), new THREE.Quaternion(), V(r, h, r * 0.8)), c);
+  // (cut: where the line runs into them they are left open, behind the portal: their slope went
+  // straight through the carriages in the tunnel)
+  const hill = (x, w, r, h, c, cut = false) => {
+    let g = new THREE.SphereGeometry(1, cut ? 150 : 20, cut ? 40 : 8, 0, Math.PI * 2, 0, Math.PI / 2);
+    const m = new THREE.Matrix4().compose(V(x, -2, -w), new THREE.Quaternion(), V(r, h, r * 0.8));
+    if (cut) {
+      const P = g.attributes.position, keep = [], id = g.index.array, q = [V(0, 0, 0), V(0, 0, 0), V(0, 0, 0)];
+      for (let i = 0; i < id.length; i += 3) {
+        q.forEach((v, k) => v.fromBufferAttribute(P, id[i + k]).applyMatrix4(m));
+        const lo = (a) => Math.min(q[0][a], q[1][a], q[2][a]), hi = (a) => Math.max(q[0][a], q[1][a], q[2][a]);
+        if (!(hi('x') > -4 && lo('x') < 8.4 && lo('y') < F + 4.4)) keep.push(id[i], id[i + 1], id[i + 2]);
+      }
+      g.setIndex(keep);
+    }
+    B(x, w).geom(g, m, c);
   };
-  for (const [x, w, r, h] of [[-120, -70, 130, 62], [110, -80, 150, 74], [0, -95, 90, 44], [-320, -60, 200, 90], [330, -40, 220, 84]]) hill(x, w, r, h, 0x6f9f58);
+  for (const [x, w, r, h] of [[-120, -70, 130, 62], [110, -80, 150, 74], [0, -95, 90, 44], [-320, -60, 200, 90], [330, -40, 220, 84]]) hill(x, w, r, h, 0x6f9f58, Math.abs(x) < 200);
   for (let i = 0; i < 16; i++) hill((i % 2 ? 1 : -1) * rng.range(620, 860), -100 + i * 62, rng.range(140, 220), rng.range(60, 130), 0x7fa874);
   // the portals
   for (const [w, s] of [[0, 1], [E, -1]]) {
@@ -359,17 +371,22 @@ export function buildRide(ctx0, scene, cityAtlas) {
   const M = ctx0.materials;
   // the carriage has light of its own: warm lamps, and by day whatever sun comes in
   const car = createToonMaterial({ name: 'carriage' });
-  const own = { uSkyAmb: new THREE.Color(), uGroundAmb: new THREE.Color(), uSunColor: new THREE.Color() };
+  const own = { uSkyAmb: new THREE.Color(), uGroundAmb: new THREE.Color(), uSunColor: new THREE.Color(), uSideFill: new THREE.Color() };
   for (const k in own) car.uniforms[k] = { value: own[k] };
   car.uniforms.uAmbLit = { value: 1 };
   car.uniforms.uHazeDensity = { value: 0 };
-  const sign = createToonMaterial({ name: 'carriageSign', map: cityAtlas.texture(), emissiveFlag: true, alphaTest: 0.5 });
+  const sign = createToonMaterial({ name: 'carriageSign', map: cityAtlas.texture(), emissiveFlag: true, alphaTest: 0.5, softGlow: true });
   for (const k in own) sign.uniforms[k] = { value: own[k] };
   sign.uniforms.uAmbLit = { value: 1 };
   sign.uniforms.uHazeDensity = { value: 0 };
   const carCtx = farContext(ctx0, group, RIDE_DZ, { atlas: cityAtlas });
   carCtx.colliders.addSurface(-HW, CARS[0] - L / 2, HW, CARS[2] + L / 2, () => F, 5);
-  const inside = interior(carCtx, { car, sign });
+  // (its panes: no sky to mirror underground)
+  const pane = createGlassMaterial(), paneSky = { uHorizon: new THREE.Color(), uZenith: new THREE.Color() };
+  for (const k in paneSky) pane.uniforms[k] = { value: paneSky[k] };
+  pane.uniforms.uNight = { value: 0 };
+  pane.uniforms.uHazeDensity = { value: 0 };
+  const inside = interior(carCtx, { car, sign, pane });
   group.add(inside.group);
   const screen = doorScreens(inside.group);
   ctx0.indoorRects.push({ name: 'train', x0: -HW, x1: HW, z0: RIDE_DZ + CARS[0] - L / 2, z1: RIDE_DZ + CARS[2] + L / 2, y0: F - 0.5, y1: F + CEIL });
@@ -400,7 +417,7 @@ export function buildRide(ctx0, scene, cityAtlas) {
     for (const y of [0.4, 0.7, 1.0]) tb.boxMM(x - 0.05, y, -seg / 2, x + 0.05, y + 0.06, seg / 2, { color: 0x24262b });
     te.box(x - Math.sign(x) * 0.08, 2.0, 0, 0.06, 0.14, 1.0, { color: 0xffe2a8 });
   }
-  const nSeg = Math.ceil((RUN.tunnel1 + RUN.tunnel2) / seg) + 2;
+  const nSeg = Math.ceil((RUN.tunnel1 + RUN.tunnel2) / seg) + 38;
   const tubeA = new THREE.InstancedMesh(tb.toGeometry(), M.interior.material, nSeg), tubeB = new THREE.InstancedMesh(te.toGeometry(), M.emissive.material, nSeg);
   for (const m of [tubeA, tubeB]) {
     m.frustumCulled = false;
@@ -442,10 +459,16 @@ export function buildRide(ctx0, scene, cityAtlas) {
       at(north ? halls.town : halls.city, 0);
       at(north ? halls.city : halls.town, RUN.total);
       land.position.z = north ? -RUN.tunnel1 : RUN.tunnel1 + RUN.open;
-      const lens = [[38, RUN.tunnel1], [RUN.tunnel1 + RUN.open, RUN.total - 38]];
+      // (right up to the ends of the platforms' halls, and a stretch on beyond them: the sky
+      // showed through the gaps)
+      const end = 33.5;
+      // and the mouths of the other track's tunnel, across the platform
+      const other = ride.side() * (S.tracks[1] - S.tracks[0]), T = RUN.total, l5 = 5 * seg;
+      const lens = [[-end - l5, -end], [end, RUN.tunnel1], [RUN.tunnel1 + RUN.open, T - end], [T + end, T + end + l5]];
+      for (const u of [0, T]) lens.push([u - end - l5, u - end, other], [u + end, u + end + l5, other]);
       let i = 0;
-      for (const [a, b] of lens) for (let u = a + seg / 2; u < b + seg / 2 && i < nSeg; u += seg) {
-        m4.makeTranslation(0, F, d * u);
+      for (const [a, b, x = 0] of lens) for (let k = 0, n = Math.ceil((b - a) / seg - 1e-6); k < n && i < nSeg; k++) {
+        m4.makeTranslation(x, F, d * (a + ((b - a) * (k + 0.5)) / n));
         tubeA.setMatrixAt(i, m4);
         tubeB.setMatrixAt(i++, m4);
       }
@@ -473,9 +496,12 @@ export function buildRide(ctx0, scene, cityAtlas) {
       land.visible = op;
       // the light: the lamps alone underground and at night; by day the sun over them
       const day = (1 - ride.tunnel) * (1 - G.uNight.value);
-      own.uSkyAmb.copy(lamp).multiplyScalar(0.86 - 0.3 * day).add(tmp.copy(G.uSkyAmb.value).multiplyScalar(0.55 * day));
-      own.uGroundAmb.copy(lamp).multiplyScalar(0.7 - 0.22 * day).add(tmp.copy(G.uGroundAmb.value).multiplyScalar(0.4 * day));
-      own.uSunColor.copy(G.uSunColor.value).multiplyScalar(1.15 * day);
+      own.uSkyAmb.copy(lamp).multiplyScalar(0.8 - 0.3 * day).add(tmp.copy(G.uSkyAmb.value).multiplyScalar(0.55 * day));
+      own.uGroundAmb.copy(lamp).multiplyScalar(0.56 - 0.16 * day).add(tmp.copy(G.uGroundAmb.value).multiplyScalar(0.4 * day));
+      own.uSunColor.copy(G.uSunColor.value).multiplyScalar(0.95 * day);
+      own.uSideFill.copy(G.uSideFill.value).multiplyScalar(0.8 * day);
+      for (const k in paneSky) paneSky[k].copy(G[k].value).lerp(tmp.setRGB(0.1, 0.1, 0.11), ride.tunnel);
+      pane.uniforms.uNight.value = Math.max(G.uNight.value, 0.85 * ride.tunnel);
       inside.doors(ride.open, ride.side());
       const run = Math.min(1, ride.v / 8);
       inside.sway(t, 0.25 + 0.9 * run);

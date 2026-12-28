@@ -15,6 +15,9 @@ export function createSky() {
     uniforms: {
       uZenith: G.uZenith,
       uHorizon: G.uHorizon,
+      uSkyMid: G.uSkyMid,
+      uMidK: G.uMidK,
+      uHorizonOpp: G.uHorizonOpp,
       uSunDir: G.uSunDir,
       uSunGlow: G.uSunGlow,
       uSunColor: G.uSunColor,
@@ -47,6 +50,9 @@ export function createSky() {
     fragmentShader: /* glsl */ `
       uniform vec3 uZenith;
       uniform vec3 uHorizon;
+      uniform vec3 uSkyMid;
+      uniform float uMidK;
+      uniform vec3 uHorizonOpp;
       uniform vec3 uSunDir;
       uniform vec3 uSunGlow;
       uniform vec3 uSunColor;
@@ -179,12 +185,19 @@ export function createSky() {
 
         // base gradient
         float g = pow(clamp(e, 0.0, 1.0), 0.42);
-        vec3 col = mix(uHorizon, uZenith, g);
-        col = mix(col, uHorizon * 1.06, exp(-max(e, 0.0) * 22.0) * 0.55);
+        // (at dusk in three bands: the glow along the horizon, a pale one over it, then the
+        // blue; mixed straight from orange to blue the whole sky went mauve. Away from the sun
+        // the horizon is cooler.)
+        float toward = dot(normalize(d.xz + 1e-5), normalize(uSunDir.xz + 1e-4));
+        vec3 hz = mix(uHorizonOpp, uHorizon, smoothstep(-0.55, 0.8, toward));
+        vec3 band = mix(mix(uSkyMid, uZenith, 0.25), uSkyMid, smoothstep(-0.8, 0.7, toward));
+        vec3 three = g < 0.46 ? mix(hz, band, smoothstep(0.06, 0.46, g)) : mix(band, uZenith, smoothstep(0.46, 0.92, g));
+        vec3 col = mix(mix(hz, uZenith, g), three, uMidK);
+        col = mix(col, hz * 1.06, exp(-max(e, 0.0) * 22.0) * 0.55);
 
         // sun glow
         float sd = max(dot(d, uSunDir), 0.0);
-        col += uSunGlow * (pow(sd, 5.0) * 0.35 + pow(sd, 48.0) * 0.6);
+        col += uSunGlow * (pow(sd, 5.0) * mix(0.35, 0.16, uMidK) + pow(sd, 48.0) * 0.6);
 
         // stars
         if (uStars > 0.01 && uOvercast < 0.95) {
@@ -226,7 +239,7 @@ export function createSky() {
           float fadeH = smoothstep(0.14, 0.32, e);
           vec3 cuCol = mix(uCloudShade, uCloudLit, cu.y);
           // rim glow when near the sun
-          cuCol += uSunGlow * pow(sd, 10.0) * 0.8 * (1.0 - cu.y * 0.5);
+          cuCol += uSunGlow * pow(sd, 10.0) * mix(0.8, 0.4, uMidK) * (1.0 - cu.y * 0.5);
           col = mix(col, cuCol, cu.x * fadeH);
         } else {
           // below horizon (normally covered by the sea)

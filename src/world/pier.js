@@ -180,7 +180,7 @@ export function buildPier(ctx) {
     const ab = ctx.atlas2.draw('pier-arrow', 192, 96, (c, w, h) => drawBoard(c, w, h, { text: '↓ ボート', bg: '#2f5878', fg: '#fdf8ee', weather: false }));
     const px = SX1 + 0.35, pz = T0 + 0.35;
     b.box(px, D + 0.6, pz, 0.07, 1.2, 0.07, { color: IRON });
-    ctx.builders.get('sign2', px, pz).quad(V(px - 0.32, D + 1.05, pz - 0.04), V(px + 0.32, D + 1.05, pz - 0.04), V(px + 0.32, D + 1.37, pz - 0.04), V(px - 0.32, D + 1.37, pz - 0.04), 0xffffff, 0.5, { uvs: [[ab.u1, ab.v0], [ab.u0, ab.v0], [ab.u0, ab.v1], [ab.u1, ab.v1]] });
+    for (const e of [-1, 1]) ctx.builders.get('sign2', px, pz).quad(V(px - e * 0.32, D + 1.05, pz + e * 0.04), V(px + e * 0.32, D + 1.05, pz + e * 0.04), V(px + e * 0.32, D + 1.37, pz + e * 0.04), V(px - e * 0.32, D + 1.37, pz + e * 0.04), 0xffffff, 0.5, { uvs: [[ab.u0, ab.v0], [ab.u1, ab.v0], [ab.u1, ab.v1], [ab.u0, ab.v1]] });
     C.addCircle(px, pz, 0.08);
   }
   {

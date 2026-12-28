@@ -80,9 +80,10 @@ function partition(ctx, axis, c, a0, a1, y, h, doors = [], o = {}) {
     const fb = IB(ctx, axis === 'x' ? (d.a0 + d.a1) / 2 : c, axis === 'x' ? c : (d.a0 + d.a1) / 2);
     const top = y + (d.h ?? 2.05);
     const fr = (p0, p1, yb, yt) => (axis === 'x' ? fb.boxMM(p0, yb, c - t / 2 - 0.02, p1, yt, c + t / 2 + 0.02, { color: 0x7a5a3e }) : fb.boxMM(c - t / 2 - 0.02, yb, p0, c + t / 2 + 0.02, yt, p1, { color: 0x7a5a3e }));
-    fr(d.a0 - 0.05, d.a1 + 0.05, top, top + 0.06);
-    fr(d.a0 - 0.05, d.a0, y, top);
-    fr(d.a1, d.a1 + 0.05, y, top);
+    // (standing a little proud of the cut edge of the wall, not in its plane)
+    fr(d.a0 - 0.05, d.a1 + 0.05, top - 0.01, top + 0.06);
+    fr(d.a0 - 0.05, d.a0 + 0.01, y, top - 0.01);
+    fr(d.a1 - 0.01, d.a1 + 0.05, y, top - 0.01);
   }
 }
 
@@ -349,7 +350,7 @@ function buildRoof(ctx) {
   const t = TB(ctx, (M.x0 + M.x1) / 2, (M.z0 + M.z1) / 2);
   const ROOFC = { color: 0xbcb8ae, pattern: PAT.CONCRETE };
   // roof slab over the rooms (the stair house stands over the core)
-  t.boxMM(BAY0, yr - (FH - CH), M.z0 - T, M.x1 + T, yr, M.z1 + T, { ...ROOFC, skip: 'y' });
+  t.boxMM(BAY0, yr - (FH - CH), M.z0 - T + 0.03, M.x1 + T - 0.03, yr, M.z1 + T - 0.03, { ...ROOFC, skip: 'y' }); // (inside the facade's face)
   for (let x = BAY0; x < M.x1 - 0.01; x += 8) {
     for (const [za, zb] of [[M.z0, CORR], [CORR, M.z1]]) hrect(IB(ctx, x, za), x, za, Math.min(M.x1, x + 8), zb, yr - (FH - CH), -1, CEIL, 0);
   }
@@ -997,7 +998,13 @@ function buildGrounds(ctx) {
   const netQuad = (a, bq, c, d) => {
     if (!net) return;
     const sb = ctx.builders.get('sign', (a.x + c.x) / 2, (a.z + c.z) / 2);
-    sb.quad(a, bq, c, d, 0xe8ece8, 0, { uvs: [[net.u0, net.v0], [net.u1, net.v0], [net.u1, net.v1], [net.u0, net.v1]], double: true });
+    // (in pieces the size the mesh was drawn for: stretched over seven metres its cords were as
+    // thick as an arm)
+    const nu = Math.max(1, Math.round(a.distanceTo(bq) / 1.9)), nv = Math.max(1, Math.round(a.distanceTo(d) / 0.95));
+    const du = (net.u1 - net.u0) * 0.03, dv = (net.v1 - net.v0) * 0.06;
+    const uvs = [[net.u0 + du, net.v0 + dv], [net.u1 - du, net.v0 + dv], [net.u1 - du, net.v1 - dv], [net.u0 + du, net.v1 - dv]];
+    const at = (i, j) => a.clone().lerp(bq, i / nu).lerp(d.clone().lerp(c, i / nu), j / nv);
+    for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) sb.quad(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), 0xe8ece8, 0, { uvs, double: true });
   };
   for (const [gx, dir] of [[tc[0] - half + 1.5, -1], [tc[0] + half - 1.5, 1]]) {
     const z0 = tc[1] - 2.5, z1 = tc[1] + 2.5, back = gx + dir * 1.5;

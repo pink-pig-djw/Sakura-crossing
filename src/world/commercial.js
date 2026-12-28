@@ -89,6 +89,8 @@ export function officeGlass(kit, face, s0, s1, y, h, seed) {
 
 // Blade sign (袖看板) standing out from a facade, readable from both sides.
 export function bladeSign(kit, face, s, y, w, h, out, uv, emissive = 0.8, frame = 0x3d3f44) {
+  // (clear of the wall: half of a wide one stood inside the building)
+  out = Math.max(out, w / 2 + 0.12);
   const p = fp(face, s, 0, out);
   const n = face.n, r = face.r;
   const A = { o: V(p.x + n.x * (w / 2) + r.x * 0.035, face.o.y, p.z + n.z * (w / 2) + r.z * 0.035), r: V(-n.x, 0, -n.z), n: V(r.x, 0, r.z), len: w };
@@ -184,11 +186,12 @@ export function storefront(ctx, kit, face, y0rel, g, shop, rng, o = {}) {
   }
   // sign band: fascia across the front with the shop board centred on it
   const uv = shopBoard(ctx, shop);
-  faceBox(kit.t, face, (s0 + s1) / 2, y0rel + g - 1.28, w + 0.2, 1.08, 0.14, 0.14, 0x3a3c40);
+  faceBox(kit.t, face, (s0 + s1) / 2, y0rel + g - 1.28, w + 0.2, 1.08, 0.14, 0.14, shop.bg); // (in the board's own colour: a black one showed as two stumps)
   const bw = Math.min(w - 0.2, 5.4), bh = Math.min(0.92, bw / 5.12);
   signOnFace(kit, face, (s0 + s1) / 2, y0rel + g - 1.28 + (1.08 - bh) / 2, bw, bh, 0.15, uv, 0.75);
   // awning
-  if (shop.awning && rng.chance(0.8)) {
+  const awn = shop.awning && rng.chance(0.8);
+  if (awn) {
     const aw = awningUV(ctx, shop.awning);
     const a0 = fp(face, s0 + 0.1, y0rel + g - 1.5, 0.05), a1 = fp(face, s1 - 0.1, y0rel + g - 1.5, 0.05);
     const b0 = fp(face, s0 + 0.1, y0rel + g - 2.15, 1.2), b1 = fp(face, s1 - 0.1, y0rel + g - 2.15, 1.2);
@@ -201,6 +204,7 @@ export function storefront(ctx, kit, face, y0rel, g, shop, rng, o = {}) {
   if (lobby) {
     door(kit, face, len - 1.05, y0rel, 1.1, 2.3, 0x8a939b, { glass: true, frame: FRAME.silver, seed: 236, canopy: 0xd8d6d0 });
   }
+  return awn ? 1.2 : 0.9; // how far it reaches out over the pavement
 }
 
 // ---------------------------------------------------------------------------

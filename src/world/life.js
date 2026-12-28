@@ -75,7 +75,8 @@ export function createPetals(emitters, count = 5200) {
         vec3 axis = normalize(vec3(sin(aParam.z), cos(aParam.z * 1.3), sin(aParam.z * 0.7)));
         mat3 R = rotAxis(axis, tt * (2.0 + mod(aParam.z, 3.0)) + aParam.z);
         vec3 local = vec3(position.x * aParam.w, position.y * aParam.w * 0.7, 0.0);
-        vec3 wp = p + R * local;
+        // (one drifting past the lens dwindles: up close it was a pink ball hanging in the air)
+        vec3 wp = p + R * local * smoothstep(0.7, 4.0, length(p - cameraPosition));
         vec3 n = R * vec3(0.0, 0.0, 1.0);
         vLight = abs(dot(n, normalize(vec3(0.3, 0.8, 0.4))));
         vUv = uv;
