@@ -22,7 +22,7 @@ export function buildLampGrid(lamps, groundAt, rainMap) {
     const px = l.pool?.x ?? l.x, pz = l.pool?.z ?? l.z;
     const floor = l.floor ?? (l.ground ? l.y - 0.1 : groundAt(px, pz, l.y + 0.2));
     const r = l.pool?.r ?? l.r ?? 6;
-    const c = new THREE.Color(l.color ?? 0xffd9a0);
+    const c = new THREE.Color(l.color ?? 0xffd9a0).multiplyScalar(l.k ?? 1); // (k: a dimmer lamp)
     // (a roof over the lamp: something over three of four points round it, clear of its head)
     let over = 0;
     for (const [dx, dz] of [[0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]]) if (rainMap && rainMap.top(l.x + dx, l.z + dz) > l.y + 0.25) over++;
@@ -85,10 +85,14 @@ export function buildLampGrid(lamps, groundAt, rainMap) {
   const cellTex = new THREE.DataTexture(ids, cols * 2, rows, THREE.RGBAFormat, THREE.FloatType);
   cellTex.minFilter = cellTex.magFilter = THREE.NearestFilter;
   cellTex.needsUpdate = true;
-  G.uLampData.value = dataTex;
-  G.uLampCells.value = cellTex;
-  G.uLampGrid.value.set(x0, z0, 1 / CELL, cols);
-  G.uLampRows.value = rows;
-  G.uLampCount.value = n;
-  return { lamps: n, cols, rows, most, dropped };
+  // (the town and 花見台 each have a grid: the shaders look at the one she is in)
+  const use = () => {
+    G.uLampData.value = dataTex;
+    G.uLampCells.value = cellTex;
+    G.uLampGrid.value.set(x0, z0, 1 / CELL, cols);
+    G.uLampRows.value = rows;
+    G.uLampCount.value = n;
+  };
+  use();
+  return { lamps: n, cols, rows, most, dropped, use };
 }

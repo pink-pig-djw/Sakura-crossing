@@ -700,7 +700,7 @@ export function fitFoliage(fs, solids) {
 // ---------------------------------------------------------------------------
 // meshes
 // ---------------------------------------------------------------------------
-export function buildFoliageMeshes(fs, scene) {
+function foliageMaterials() {
   const tex = {
     blossom: canvasTexture(clumpTexture('blossom')),
     leaf: canvasTexture(clumpTexture('leaf')),
@@ -731,6 +731,11 @@ export function buildFoliageMeshes(fs, scene) {
   };
   const mats = {};
   for (const k of Object.keys(opts)) mats[k] = createFoliageMaterial(tex[k], opts[k]);
+  return mats;
+}
+let foliageMats = null; // (made once: the town, the city and the view from the train share them)
+export function buildFoliageMeshes(fs, scene) {
+  const mats = (foliageMats ??= foliageMaterials());
   const group = new THREE.Group();
   group.name = 'foliage';
   for (const fb of fs.map.values()) {

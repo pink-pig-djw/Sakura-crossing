@@ -420,7 +420,7 @@ export class Pipeline {
       uGrain: { value: 0.014 },
       uNight: G.uNight,
       uFade: { value: 0 },
-      uFadeColor: { value: new THREE.Color(1, 1, 1) },
+      uFadeColor: { value: new THREE.Color(0.02, 0.02, 0.035) },
       uSoftLevels: { value: SOFT_LEVELS - 1 },
       uCorner: { value: 0.6 },
       uCornerTint: G.uCornerTint,
@@ -512,6 +512,11 @@ export class Pipeline {
     const u = this.final.uniforms;
     u.uTop.value = 1 - 0.85 * this.indoor;
     u.uBottom.value = 0.7 * (1 - this.indoor);
+  }
+
+  // the whole picture to black (0..1): getting on and off a train, a lift
+  setFade(k) {
+    this.final.uniforms.uFade.value = k;
   }
 
   updateFlare(camera, sunDir, strength, leak = strength, rays = 0) {

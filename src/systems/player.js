@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { G } from '../render/materials.js';
+import { FAR_Z, RIDE_Y, placeOf, cityWalk } from '../world/cityplan.js';
 import { outsideDist, terrainH, shoreZ, BOUNDS, inRiver, riverLevel, SEAWALL_Z } from '../world/layout.js';
 import { onRoute, HARBOR } from '../world/routeplan.js';
 import { ISLAND, islandWalk, pathNear, PATH_W } from '../world/islandplan.js';
@@ -55,7 +56,7 @@ export class Player {
     this.view = 'third';
     this.boom = 2.7; // wanted camera distance (third person)
     this.boomNow = 2.7; // after collisions
-    this.indoors = []; // rooms: { x0, x1, z0, z1, y0, y1 } (y1: ceiling)
+    this.indoors = []; // rooms: { x0, x1, z0, z1, y0, y1 } (y1: ceiling; open: its front is open, the camera may stand outside)
     this.ride = null; // the bicycle while she rides it (see systems/bicycle.js)
     this.padBrake = 0;
     this.lookIdle = 0; // seconds since the view was last turned by hand
@@ -173,6 +174,20 @@ export class Player {
     this.camGoal = { yaw, pitch, t: secs };
   }
 
+  // set down at a height of its own (a platform, a carriage, a roof), not at street level
+  putAt(x, y, z, yaw = this.yaw, pitch = this.pitch) {
+    this.pos.set(x, this.col.groundAt(x, z, y + 0.3), z);
+    this.vel.set(0, 0, 0);
+    this.eyeY = this.pos.y + EYE;
+    this.yaw = yaw;
+    this.pitch = pitch;
+    this.vy = 0;
+    this.onGround = true;
+    this.sitting = null;
+    this.pivotY = undefined;
+    this.lastGround = this.pos.y;
+    this.applyCamera();
+  }
   sit(spot) {
     this.sitting = spot;
     this.vy = 0;
@@ -516,6 +531,8 @@ export class Player {
   }
 
   allowed(x, z, g) {
+    // 花見台's streets; the carriage
+    if (z < FAR_Z) return placeOf(z) === 'city' ? cityWalk(x, z) : g > RIDE_Y - 1;
     // out on 凪ノ島: its harbour, lanes, path and top (the rest is cliff and wood)
     if (x > ISLAND.x0 && x < ISLAND.x1 && z > ISLAND.z0 && z < ISLAND.z1) return islandWalk(x, z);
     if (x < BOUNDS.x0 || x > BOUNDS.x1 || z < BOUNDS.z0 || z > BOUNDS.z1) return false;
@@ -547,6 +564,7 @@ export class Player {
 
   surface() {
     const { x, z } = this.pos;
+    if (z < FAR_Z) return 'hard';
     if (x > ISLAND.x0 && x < ISLAND.x1 && z > ISLAND.z0 && z < ISLAND.z1) return pathNear(x - ISLAND.x, z - ISLAND.z).d < PATH_W / 2 + 0.3 ? 'sand' : 'hard';
     if (inRiver(x, z) && this.pos.y < riverLevel(z) + 0.02) return 'water';
     // the fishing harbour's concrete quays and slipway, and anything built over the beach
@@ -598,7 +616,7 @@ export class Player {
     // she would have to be hidden)
     let tilt = 0;
     const feet = this.pos.y;
-    if (this.indoors.some((r) => px > r.x0 && px < r.x1 && pz > r.z0 && pz < r.z1 && feet > r.y0 && feet < r.y1)) {
+    if (this.indoors.some((r) => !r.open && px > r.x0 && px < r.x1 && pz > r.z0 && pz < r.z1 && feet > r.y0 && feet < r.y1)) {
       let best = this.freeBoom(px, py, pz, this.yaw, this.pitch);
       for (let k = 0.2; best < 1.5 && k <= 0.81; k += 0.2) {
         const f = this.freeBoom(px, py, pz, this.yaw, Math.max(-1.25, this.pitch - k));
@@ -620,7 +638,7 @@ export class Player {
     // (under the room's ceiling), so she stays in view instead of hiding her
     let rise = 0;
     if (d < 0.95) {
-      const room = this.indoors.find((r) => px > r.x0 && px < r.x1 && pz > r.z0 && pz < r.z1 && feet > r.y0 && feet < r.y1);
+      const room = this.indoors.find((r) => !r.open && px > r.x0 && px < r.x1 && pz > r.z0 && pz < r.z1 && feet > r.y0 && feet < r.y1);
       rise = Math.max(0, Math.min((0.95 - d) * 0.7, room ? room.y1 - 0.3 - (py + by * d) : 0.35));
     }
     this.riseNow = (this.riseNow ?? 0) + (rise - (this.riseNow ?? 0)) * Math.min(1, dt * 4);
@@ -633,7 +651,7 @@ export class Player {
     const cp = Math.cos(pitch);
     const bx = Math.sin(yaw) * cp, by = -Math.sin(pitch), bz = Math.cos(yaw) * cp;
     const feet = this.pos.y;
-    const room = this.indoors.find((r) => px > r.x0 && px < r.x1 && pz > r.z0 && pz < r.z1 && feet > r.y0 && feet < r.y1);
+    const room = this.indoors.find((r) => !r.open && px > r.x0 && px < r.x1 && pz > r.z0 && pz < r.z1 && feet > r.y0 && feet < r.y1);
     const floorHere = this.col.groundAt(px, pz, feet + 0.3);
     for (let d = 0.25; d <= max; d += 0.08) {
       const x = px + bx * d, y = py + by * d, z = pz + bz * d;
@@ -641,7 +659,8 @@ export class Player {
       // (things lower than the camera, a bench under her, a low wall, are passed over)
       let hit = this.col.solidAt(x, z, y - 0.2) || y < g + 0.3 || this.col.movingAt(x, z, y);
       // nor under the sea (or close over it)
-      if (!hit && g < G.uTide.value && y < G.uTide.value + 0.4) hit = true;
+      // (by the sea only: the subway's platforms lie lower than it, well inland)
+      if (!hit && g < G.uTide.value && y < G.uTide.value + 0.4 && z > shoreZ(x) - 40) hit = true;
       // another level's floor between the pivot and the camera
       if (!hit && g > floorHere + 0.9 && g < y + 0.2) hit = true;
       if (!hit && room) hit = y > room.y1 - 0.3 || x < room.x0 + 0.2 || x > room.x1 - 0.2 || z < room.z0 + 0.2 || z > room.z1 - 0.2;

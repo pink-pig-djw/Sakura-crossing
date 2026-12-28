@@ -104,7 +104,7 @@ function shopBoard(ctx, shop, w = 512, h = 100) {
   );
 }
 
-function awningUV(ctx, colors) {
+export function awningUV(ctx, colors) {
   return ctx.atlas2.draw('cawning:' + colors.join(), 256, 64, (c, w, h) => {
     const n = 8;
     for (let i = 0; i < n; i++) {
@@ -165,7 +165,7 @@ function billboardUV(ctx, text, sub, bg, fg) {
 // Ground floor shop front: a lit shop window (fake interior in the window shader), a sign
 // band and an awning; the upper floors get a lobby door at one end.
 // A walk-in shop (o.walkIn) has real glazing in its room's front wall instead.
-function storefront(ctx, kit, face, y0rel, g, shop, rng, o = {}) {
+export function storefront(ctx, kit, face, y0rel, g, shop, rng, o = {}) {
   const len = face.len;
   const lobby = o.lobby ?? true;
   const s0 = o.s0 ?? 0.35, s1 = o.s1 ?? (lobby ? len - 1.9 : len - 0.35);
@@ -173,7 +173,10 @@ function storefront(ctx, kit, face, y0rel, g, shop, rng, o = {}) {
   const d = kit.d;
   if (!o.walkIn) {
     // shop glazing with aluminium frame and mullions
-    faceQuad(kit.w, face, (s0 + s1) / 2, y0rel + 0.08, w, g - 1.45, 0.012, 0xffffff, 150 + rng.int(0, 49), [[0, 0], [1, 0], [1, 1], [0, 1]]);
+    // (a wide front in several panes, each with its own goods: one picture stretched over ten
+    // metres of glass read as tiles)
+    const np = Math.max(1, Math.round(w / 4.2)), sd = rng.int(0, 49);
+    for (let k = 0; k < np; k++) faceQuad(kit.w, face, s0 + (w * (k + 0.5)) / np, y0rel + 0.08, w / np, g - 1.45, 0.012, 0xffffff, 150 + ((sd + k * 17) % 50), [[0, 0], [1, 0], [1, 1], [0, 1]]);
     faceBox(d, face, (s0 + s1) / 2, y0rel, w + 0.1, 0.1, 0.12, 0.06, 0x9ba1a7);
     faceBox(d, face, (s0 + s1) / 2, y0rel + g - 1.38, w + 0.1, 0.08, 0.12, 0.06, 0x9ba1a7);
     const n = Math.max(1, Math.round(w / 2.2));
@@ -369,7 +372,7 @@ export function walkState(t, axis) {
   return u >= b - 5 ? 'blink' : 'walk';
 }
 
-function signalMaterial() {
+export function signalMaterial() {
   return new THREE.ShaderMaterial({
     name: 'signals',
     vertexColors: true,
@@ -407,7 +410,7 @@ function signalMaterial() {
   });
 }
 
-class SignalBuilder {
+export class SignalBuilder {
   constructor() {
     this.pos = [];
     this.col = [];
@@ -445,7 +448,7 @@ class SignalBuilder {
 }
 
 // vehicle head (green / yellow / red left to right as seen by the driver) facing (fx, fz)
-function vehicleHead(b, sb, p, fx, fz, axis) {
+export function vehicleHead(b, sb, p, fx, fz, axis) {
   const rx = -fz, rz = fx; // driver's right when looking at the head
   b.box(p.x, p.y, p.z, Math.abs(rx) * 1.25 + Math.abs(fx) * 0.28 + 0.02, 0.42, Math.abs(rz) * 1.25 + Math.abs(fz) * 0.28 + 0.02, { color: 0x4a4e52 });
   const cols = [[0x18d9a0, 0], [0xffb020, 1], [0xff3a2a, 2]];
@@ -459,7 +462,7 @@ function vehicleHead(b, sb, p, fx, fz, axis) {
 }
 
 // pedestrian head (red standing figure above, green walking figure below)
-function pedHead(b, sb, p, fx, fz, axis) {
+export function pedHead(b, sb, p, fx, fz, axis) {
   b.box(p.x, p.y, p.z, Math.abs(fz) * 0.34 + Math.abs(fx) * 0.22 + 0.02, 0.66, Math.abs(fx) * 0.34 + Math.abs(fz) * 0.22 + 0.02, { color: 0x4a4e52 });
   sb.lamp(V(p.x + fx * 0.12, p.y + 0.15, p.z + fz * 0.12), fx, fz, 0.12, 0xff4a3a, 4, axis);
   sb.lamp(V(p.x + fx * 0.12, p.y - 0.15, p.z + fz * 0.12), fx, fz, 0.12, 0x2ae0b0, 3, axis);

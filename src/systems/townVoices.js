@@ -6,6 +6,11 @@ import { STATION, SUBWAY } from '../world/layout.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 
+const CITY_LINES = {
+  up: { who: '地下鉄の放送', ja: 'まもなく、一番線に、港町方面行きの電車がまいります。', zh: '开往港町方向的列车即将进入1号站台。' },
+  here: { who: '地下鉄の放送', ja: '花見台、花見台です。スクランブル交差点、センター街へは、改札を出て一番・二番出口へどうぞ。', zh: '花见台站到了。前往十字路口和中央街，请出检票口走1、2号出口。' },
+};
+
 export class TownVoices {
   constructor(voice, world) {
     this.voice = voice;
@@ -111,7 +116,13 @@ export class TownVoices {
       for (const ev of s.subway.events) {
         if (!s.under) continue;
         const track = ev.train.x < (SUBWAY.x0 + SUBWAY.x1) / 2 ? 1 : 2;
-        const o = { at: this.subwayPA, channel: 'pa', ref: 16, wet: 0.7, spread: 0.06 };
+        const o = { at: s.far ? { ...this.subwayPA, z: s.z } : this.subwayPA, channel: 'pa', ref: 16, wet: 0.7, spread: 0.06 };
+        // (at 花見台 the recorded voice only fits the trains going back)
+        if (s.far && (track === 1 || ev.e === 'doorsOpen')) {
+          const L = CITY_LINES[ev.e === 'approach' ? 'up' : ev.e === 'doorsOpen' ? 'here' : ''];
+          if (L && v.subtitles) v.ui.subtitle(L, 6);
+          if (ev.e !== 'doorsClose') continue;
+        }
         if (ev.e === 'approach') v.play(`sw_approach_${track}`, { ...o, delay: 1.6, maxWait: 3 });
         else if (ev.e === 'doorsOpen') v.play('sw_arrive', { ...o, delay: 0.4 });
         else if (ev.e === 'doorsClose') v.play('sw_close', { ...o, interrupt: true });
@@ -148,7 +159,7 @@ export class TownVoices {
     }
 
     // --- 5 pm: the town loudspeaker -----------------------------------------------------
-    if (s.dHour > 0 && s.dHour < 0.5 && s.hour >= 17 && s.hour - s.dHour < 17) this.eveningPA(s);
+    if (!s.far && s.dHour > 0 && s.dHour < 0.5 && s.hour >= 17 && s.hour - s.dHour < 17) this.eveningPA(s);
 
     // --- talking pedestrian signal in the commercial district --------------------------
     this.cwT -= dt;

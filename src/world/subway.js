@@ -29,6 +29,27 @@ const DOOR_OFFS = [-6.45, -2.15, 2.15, 6.45];
 const CAR_CENTERS = [-(CAR_L + CAR_GAP), 0, CAR_L + CAR_GAP];
 export const SUBWAY_DOORS = CAR_CENTERS.flatMap((c) => DOOR_OFFS.map((o) => S.stop + c + o));
 
+// what the signs say, station by station (ctx.station; the hall and the trains are the same)
+export const TOWN_STATION = {
+  no: '05', name: '桜ヶ浜中央', kana: 'さくらがはまちゅうおう', romaji: 'Sakuragahama-Chūō', here: 4,
+  north: 'S04 はなみだい', south: 'S06 しおみ',
+  up: ['1番線 はなみだい・港町 方面', 'Line 1 for Hanamidai'], down: ['2番線 しおみ・岬 方面', 'Line 2 for Shiomi'],
+  dest: ['各停 はなみだい', '各停 しおみ'],
+  exits: { 1: ['中央広場', 'Chuo Plaza', '中央広場・中央通り西側'], 2: ['さくらモール', 'Sakura Mall', 'さくらモール・中央通り東側'] },
+  fares: '汐風線 運賃表：はなみだい 170円・しおみ 170円・汐見 180円・岬 210円',
+  office: '「花見台へは1番線からどうぞ。出口1は中央広場、出口2はさくらモールの前に出ますよ。いってらっしゃい」',
+};
+export const CITY_STATION = {
+  no: '04', name: '花見台', kana: 'はなみだい', romaji: 'Hanamidai', here: 3,
+  north: 'S03 桜台', south: 'S05 桜ヶ浜中央',
+  up: ['1番線 桜台・港町 方面', 'Line 1 for Minatomachi'], down: ['2番線 桜ヶ浜中央・しおみ 方面', 'Line 2 for Sakuragahama-Chuo'],
+  dest: ['各停 港町', '各停 しおみ'],
+  exits: { 1: ['スクランブル交差点', 'Scramble Crossing', 'スクランブル交差点・花見横丁'], 2: ['センター街', 'Center-gai', 'スクランブル交差点・センター街'] },
+  fares: '汐風線 運賃表：桜ヶ浜中央 170円・しおみ 180円・港町 180円・岬 210円',
+  office: '「桜ヶ浜中央へは2番線です。スクランブル交差点は、出口を出てまっすぐ南ですよ」',
+};
+const stationOf = (ctx) => ctx.station ?? TOWN_STATION;
+
 const UNDER = { under: true };
 const lvl = (y) => ({ min: y - 1.5, max: y + 2.5, under: true });
 
@@ -56,6 +77,7 @@ function isignAt(ctx, x, y, z, w, h, facing, uv, emissive = 0) {
 // textures
 // ---------------------------------------------------------------------------
 function stationBoard(ctx) {
+  const st = stationOf(ctx);
   return ctx.atlas2.draw('sw-ekimei', 512, 200, (c, w, h) => {
     c.fillStyle = '#fbfbf7';
     c.fillRect(0, 0, w, h);
@@ -75,21 +97,21 @@ function stationBoard(ctx) {
     c.font = `700 ${h * 0.11}px ${FONTS.latin}`;
     c.fillText('S', h * 0.3, h * 0.27);
     c.font = `700 ${h * 0.12}px ${FONTS.latin}`;
-    c.fillText('05', h * 0.3, h * 0.4);
-    fitText(c, '桜ヶ浜中央', w * 0.62, h * 0.3, FONTS.gothic, '700');
-    c.fillText('桜ヶ浜中央', w * 0.56, h * 0.3);
+    c.fillText(st.no, h * 0.3, h * 0.4);
+    fitText(c, st.name, w * 0.62, h * 0.3, FONTS.gothic, '700');
+    c.fillText(st.name, w * 0.56, h * 0.3);
     c.font = `500 ${h * 0.09}px ${FONTS.latin}`;
-    c.fillText('Sakuragahama-Chūō', w * 0.56, h * 0.53);
+    c.fillText(st.romaji, w * 0.56, h * 0.53);
     c.fillStyle = '#fff';
     c.font = `700 ${h * 0.07}px ${FONTS.gothic}`;
     c.textAlign = 'left';
-    c.fillText('S04 はなみだい', w * 0.03, h * 0.72);
+    c.fillText(st.north, w * 0.03, h * 0.72);
     c.textAlign = 'right';
-    c.fillText('S06 しおみ', w * 0.97, h * 0.72);
+    c.fillText(st.south, w * 0.97, h * 0.72);
     c.fillStyle = '#333';
     c.textAlign = 'center';
     c.font = `500 ${h * 0.075}px ${FONTS.gothic}`;
-    c.fillText('さくらがはまちゅうおう', w * 0.5, h * 0.9);
+    c.fillText(st.kana, w * 0.5, h * 0.9);
   });
 }
 
@@ -174,6 +196,7 @@ function ticketMachineFace(ctx) {
 }
 
 function fareMap(ctx) {
+  const { here } = stationOf(ctx);
   return ctx.atlas2.draw('sw-faremap', 512, 200, (c, w, h) => {
     c.fillStyle = '#ffffff';
     c.fillRect(0, 0, w, h);
@@ -185,7 +208,7 @@ function fareMap(ctx) {
     c.font = `700 ${h * 0.1}px ${FONTS.gothic}`;
     c.fillText('運賃表  Fares — 汐風線 Shiokaze Line', 10, h * 0.09);
     const stations = ['港町', '浜野', '桜台', 'はなみだい', '桜ヶ浜中央', 'しおみ', '汐見', '岬'];
-    const fares = [210, 210, 180, 170, 0, 170, 180, 210];
+    const fares = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => [0, 170, 180, 210, 210, 240, 240, 270][Math.abs(i - here)]);
     c.strokeStyle = LINE;
     c.lineWidth = 8;
     c.beginPath();
@@ -195,8 +218,8 @@ function fareMap(ctx) {
     stations.forEach((st, i) => {
       const x = w * 0.06 + (i * (w * 0.88)) / (stations.length - 1);
       c.beginPath();
-      c.arc(x, h * 0.55, i === 4 ? 11 : 8, 0, Math.PI * 2);
-      c.fillStyle = i === 4 ? '#e2708f' : '#fff';
+      c.arc(x, h * 0.55, i === here ? 11 : 8, 0, Math.PI * 2);
+      c.fillStyle = i === here ? '#e2708f' : '#fff';
       c.fill();
       c.lineWidth = 3;
       c.strokeStyle = '#20324a';
@@ -206,7 +229,7 @@ function fareMap(ctx) {
       c.font = `700 ${h * 0.075}px ${FONTS.gothic}`;
       c.fillText(st, x, h * 0.36);
       c.font = `700 ${h * 0.08}px ${FONTS.latin}`;
-      c.fillText(i === 4 ? '現在地' : String(fares[i]), x, h * 0.76);
+      c.fillText(i === here ? '現在地' : String(fares[i]), x, h * 0.76);
     });
   });
 }
@@ -223,6 +246,34 @@ function destBoard(ctx, text) {
   });
 }
 
+// inside a carriage from its door: the far windows, the green seats under them, straps, a pole
+function doorView(ctx) {
+  return ctx.atlas2.draw('sw-doorview', 130, 210, (c, w, h) => {
+    const R = (x, y, ww, hh, col) => {
+      c.fillStyle = col;
+      c.fillRect(x * w, y * h, ww * w, hh * h);
+    };
+    R(0, 0, 1, 1, '#f3efe4');
+    R(0, 0, 1, 0.1, '#fffdf4');
+    R(0, 0.1, 1, 0.05, '#dcd6c8');
+    R(0.05, 0.2, 0.9, 0.3, '#26303c');
+    R(0.05, 0.2, 0.9, 0.03, '#8d949b');
+    R(0.05, 0.56, 0.9, 0.12, '#4f8d7c');
+    R(0.05, 0.68, 0.9, 0.07, '#5da08c');
+    R(0.05, 0.75, 0.9, 0.09, '#b9b4a8');
+    R(0, 0.84, 1, 0.16, '#9d978b');
+    for (let i = 0; i < 4; i++) {
+      R(0.16 + i * 0.22, 0.1, 0.012, 0.12, '#b8b2a4');
+      c.lineWidth = 2.4;
+      c.strokeStyle = '#f6f2e6';
+      c.beginPath();
+      c.arc((0.166 + i * 0.22) * w, 0.25 * h, 0.045 * w, 0, Math.PI * 2);
+      c.stroke();
+    }
+    R(0.86, 0.1, 0.03, 0.78, '#cfd3d6');
+  });
+}
+
 // ---------------------------------------------------------------------------
 // station shell
 // ---------------------------------------------------------------------------
@@ -233,7 +284,8 @@ function inQuad(b, a, bb, c, d, toward, color, pattern = 0) {
   else b.quad(a, bb, c, d, color, pattern);
 }
 
-function buildHall(ctx) {
+export function buildHall(ctx) {
+  const ST = stationOf(ctx);
   const P = S.plat;
   const midZ = (S.z0 + S.z1) / 2;
   const inside = V((HX0 + HX1) / 2, (yT + yCeil2) / 2, midZ);
@@ -340,12 +392,12 @@ function buildHall(ctx) {
     ctx.lamps.push({ x: 252, y: yCeil2, z, r: 4.2, color: 0xdfe8ff, floor: yP, clip: { x0: P.x0, x1: P.x1, z0: P.z0, z1: P.z1 } });
   }
   // hanging direction signs
-  const toExit = hangingSign(ctx, 'up', [{ text: '改札・出口', sub: 'Gates / Exits', badge: '↑' }, { text: '1 中央広場', sub: 'Exit 1  Chuo Plaza', badge: '1' }, { text: '2 さくらモール', sub: 'Exit 2  Sakura Mall', badge: '2' }]);
+  const toExit = hangingSign(ctx, 'up', [{ text: '改札・出口', sub: 'Gates / Exits', badge: '↑' }, { text: '1 ' + ST.exits[1][0], sub: 'Exit 1  ' + ST.exits[1][1], badge: '1' }, { text: '2 ' + ST.exits[2][0], sub: 'Exit 2  ' + ST.exits[2][1], badge: '2' }]);
   for (const z of [-17.2, -38]) {
     for (const f of [-1, 1]) isignAt(ctx, 252, yCeil2 - 0.55, z + f * 0.03, 4.4, 0.82, [0, f], toExit, 1.2);
     ib(ctx, 252, z).box(252, yCeil2 - 0.55, z, 4.5, 0.9, 0.04, { color: 0x1b1d22 });
   }
-  const plat = hangingSign(ctx, 'plat', [{ text: '1番線 はなみだい・港町 方面', sub: 'Line 1 for Hanamidai', badge: '1', badgeBg: LINE, badgeFg: '#fff' }, { text: '2番線 しおみ・岬 方面', sub: 'Line 2 for Shiomi', badge: '2', badgeBg: LINE, badgeFg: '#fff' }]);
+  const plat = hangingSign(ctx, 'plat', [{ text: ST.up[0], sub: ST.up[1], badge: '1', badgeBg: LINE, badgeFg: '#fff' }, { text: ST.down[0], sub: ST.down[1], badge: '2', badgeBg: LINE, badgeFg: '#fff' }]);
   // one in each half of the platform, clear of the stairs and escalator (z -30 .. -20.5)
   // and of the columns (z -40, -10, -2, 6, 13)
   for (const z of [-34.5, 0]) {
@@ -362,7 +414,7 @@ function buildHall(ctx) {
 // ---------------------------------------------------------------------------
 // platform doors (instanced leaves) + fixed panels
 // ---------------------------------------------------------------------------
-function buildPlatformDoors(ctx, scene) {
+export function buildPlatformDoors(ctx, scene) {
   const P = S.plat;
   const leafGeo = new MeshBuilder();
   leafGeo.box(0, 0.62, 0, 0.06, 1.24, 0.98, { color: 0xe9ebee });
@@ -415,6 +467,7 @@ function buildPlatformDoors(ctx, scene) {
 // B1 concourse: ticket machines, gates, stairs + escalator down
 // ---------------------------------------------------------------------------
 function buildConcourse(ctx) {
+  const ST = stationOf(ctx);
   const st = S.stair;
   const inside = V(252, yC + 1.5, (CZ0 + CZ1) / 2);
   const wallC = 0xf0ede6;
@@ -452,7 +505,7 @@ function buildConcourse(ctx) {
     const b = ib(ctx, x, -36);
     inQuad(b, V(x, yC + 2.6, DOOR_Z[0]), V(x, yC + 2.6, DOOR_Z[1]), V(x, yCeil1, DOOR_Z[1]), V(x, yCeil1, DOOR_Z[0]), inside, wallC, PAT.TILE);
     const exitNo = x < 252 ? 1 : 2;
-    const uv = hangingSign(ctx, 'exit' + exitNo, [{ text: exitNo === 1 ? '中央広場・中央通り西側' : 'さくらモール・中央通り東側', sub: exitNo === 1 ? 'Chuo Plaza' : 'Sakura Mall', badge: String(exitNo) }]);
+    const uv = hangingSign(ctx, 'exit' + exitNo, [{ text: ST.exits[exitNo][2], sub: ST.exits[exitNo][1], badge: String(exitNo) }]);
     isignAt(ctx, x + (x < 252 ? 0.03 : -0.03), yC + 2.85, -36, 2.4, 0.45, [x < 252 ? 1 : -1, 0], uv, 1.2);
   }
   wall(CX0, CZ0, CX1, CZ0);
@@ -468,7 +521,7 @@ function buildConcourse(ctx) {
   }
   ctx.colliders.addBox(246.45, CZ0 + 0.4, 2.7, 0.4, 0, yC + 1.8, yC - 1).under = true;
   isignAt(ctx, 246.4, yC + 2.4, CZ0 + 0.04, 5.2, 1.0, [0, 1], fareMap(ctx), 0.6);
-  ctx.interactables.push({ kind: 'sign', x: 246.4, z: CZ0 + 2.2, r: 1.8, y: yC, label: '運賃表を見る', text: '汐風線 運賃表：はなみだい 170円・しおみ 170円・汐見 180円・岬 210円' });
+  ctx.interactables.push({ kind: 'sign', x: 246.4, z: CZ0 + 2.2, r: 1.8, y: yC, label: '運賃表を見る', text: ST.fares });
   // station office window
   const ob = ib(ctx, 258, CZ0);
   ob.boxMM(254.5, yC, CZ0, CX1, yCeil1, CZ0 + 3.0, { color: 0xeae7e0, pattern: PAT.TILE });
@@ -477,7 +530,7 @@ function buildConcourse(ctx) {
   const office = ctx.atlas2.draw('sw-office', 256, 56, (c, w, h) => drawBoard(c, w, h, { text: '駅事務室  Station Office', bg: '#20324a', fg: '#ffffff', weather: false }));
   isignAt(ctx, 256.7, yC + 2.55, CZ0 + 3.03, 2.6, 0.5, [0, 1], office, 0.8);
   ctx.colliders.addBox((254.5 + CX1) / 2, CZ0 + 1.5, (CX1 - 254.5) / 2, 1.5, 0, yCeil1, yC - 1).under = true;
-  ctx.interactables.push({ kind: 'sign', x: 256.7, z: CZ0 + 4.0, r: 1.5, y: yC, label: '駅員さんにたずねる', text: '「出口1は中央広場、出口2はさくらモールの前に出ますよ。いってらっしゃい」' });
+  ctx.interactables.push({ kind: 'sign', x: 256.7, z: CZ0 + 4.0, r: 1.5, y: yC, label: '駅員さんにたずねる', text: ST.office });
   // ticket gates (改札) with fences to the walls
   const gateX = [];
   for (let x = 244.2; x <= 259.9; x += 1.25) gateX.push(x);
@@ -560,11 +613,12 @@ function buildConcourse(ctx) {
 // street stairwells
 // ---------------------------------------------------------------------------
 function buildExits(ctx) {
+  const ST = stationOf(ctx);
   for (const e of S.exits) {
     const inner = e.x0 >= 252 ? e.x0 : e.x1; // wall shared with the concourse
     const outer = inner === e.x0 ? e.x1 : e.x0;
     const xm = (e.x0 + e.x1) / 2;
-    const street = (z) => groundH(outer, z);
+    const street = (z) => ctx.streetY ?? groundH(outer, z);
     const zTop = e.z1, zBot = e.z1 - 10; // stairs from the street (south end) down northward
     const yTop = street(zTop);
     const steps = Math.round((yTop - yC) / 0.165);
@@ -629,9 +683,9 @@ function buildExits(ctx) {
       c.font = `700 ${h * 0.5}px ${FONTS.latin}`;
       c.fillText('S', h * 0.5, h * 0.53);
       c.fillStyle = '#fff';
-      fitText(c, `桜ヶ浜中央駅  ${e.id}`, w * 0.72, h * 0.46, FONTS.gothic, '700');
+      fitText(c, `${ST.name}駅  ${e.id}`, w * 0.72, h * 0.46, FONTS.gothic, '700');
       c.textAlign = 'left';
-      c.fillText(`桜ヶ浜中央駅  ${e.id}`, h * 1.0, h * 0.53);
+      c.fillText(`${ST.name}駅  ${e.id}`, h * 1.0, h * 0.53);
     });
     signOnFace(kit, { o: V(e.x1 + 0.1, 0, cz1 + 0.13), r: V(-1, 0, 0), n: V(0, 0, 1), len: e.x1 - e.x0 + 0.2 }, (e.x1 - e.x0 + 0.2) / 2, roofY + 0.13, e.x1 - e.x0 + 0.1, 0.46, 0.0, sign, 0.9);
     // light in the stairwell
@@ -675,7 +729,7 @@ function buildExits(ctx) {
     });
     for (const f of [-1, 1]) signOnFace(kit, { o: V(px - f * 0.3, py, pz + f * 0.07), r: V(f, 0, 0), n: V(0, 0, f), len: 0.6 }, 0.3, 2.7, 0.6, 0.6, 0.0, mark, 0.9);
     ctx.colliders.addCircle(px, pz, 0.1);
-    ctx.landmarks.push({ id: 'subway' + e.id, name: `桜ヶ浜中央駅 ${e.id}`, x: xm, z: zTop });
+    ctx.landmarks.push({ id: 'subway' + e.id, name: `${ST.name}駅 ${e.id}`, x: xm, z: zTop });
   }
 }
 
@@ -730,8 +784,12 @@ function buildTrainMeshes(ctx, mat, windowMat, signMat) {
         const pts = xs > 0 ? [V(x + 0.006, y0 + 1.2, zb), V(x + 0.006, y0 + 1.2, za), V(x + 0.006, y0 + 2.45, za), V(x + 0.006, y0 + 2.45, zb)] : [V(x - 0.006, y0 + 1.2, za), V(x - 0.006, y0 + 1.2, zb), V(x - 0.006, y0 + 2.45, zb), V(x - 0.006, y0 + 2.45, za)];
         win.quad(pts[0], pts[1], pts[2], pts[3], 0xffffff, 244 + (k % 3), { uvs: [[0, 0], [1, 0], [1, 1], [0, 1]] });
       }
-      // dark door openings behind the sliding leaves
-      for (const o of DOOR_OFFS) body.box(x, y0 + 1.05, cz + o, 0.014, 2.1, 1.3, { color: 0x3c4046 });
+      // the lit carriage seen through its doors (painted, behind the sliding leaves)
+      const uv = doorView(ctx);
+      for (const o of DOOR_OFFS) {
+        const za = cz + o + 0.65 * xs, zb = cz + o - 0.65 * xs, xx = x + xs * 0.007;
+        sgn.quad(V(xx, y0, za), V(xx, y0, zb), V(xx, y0 + 2.1, zb), V(xx, y0 + 2.1, za), 0xffffff, 0.9, { uvs: [[uv.u0, uv.v0], [uv.u1, uv.v0], [uv.u1, uv.v1], [uv.u0, uv.v1]] });
+      }
     }
   }
   // cab ends
@@ -742,7 +800,7 @@ function buildTrainMeshes(ctx, mat, windowMat, signMat) {
     body.box(0, y0 + 1.1, ez + f * 0.05, CAR_W - 0.05, 1.4, 0.1, { color: LINE_HEX });
     const pts = f > 0 ? [V(-1.15, y0 + 1.9, z), V(1.15, y0 + 1.9, z), V(1.15, y0 + 3.1, z), V(-1.15, y0 + 3.1, z)] : [V(1.15, y0 + 1.9, z), V(-1.15, y0 + 1.9, z), V(-1.15, y0 + 3.1, z), V(1.15, y0 + 3.1, z)];
     win.quad(pts[0], pts[1], pts[2], pts[3], 0xffffff, 250, { uvs: [[0, 0], [1, 0], [1, 1], [0, 1]] });
-    const uv = destBoard(ctx, i === 0 ? '各停 はなみだい' : '各停 しおみ');
+    const uv = destBoard(ctx, stationOf(ctx).dest[i]);
     const d = f > 0 ? [V(-0.8, y0 + 3.17, z), V(0.8, y0 + 3.17, z), V(0.8, y0 + 3.45, z), V(-0.8, y0 + 3.45, z)] : [V(0.8, y0 + 3.17, z), V(-0.8, y0 + 3.17, z), V(-0.8, y0 + 3.45, z), V(0.8, y0 + 3.45, z)];
     sgn.quad(d[0], d[1], d[2], d[3], 0xffffff, 1.2, { uvs: [[uv.u0, uv.v0], [uv.u1, uv.v0], [uv.u1, uv.v1], [uv.u0, uv.v1]] });
     for (const xs of [-1, 1]) emi.box(xs * 0.95, y0 + 0.75, ez + f * 0.03, 0.34, 0.14, 0.03, { color: 0xfff4dc });
@@ -795,9 +853,11 @@ class SubwayTrain {
   get endZ() {
     return this.dir > 0 ? S.z1 + 92 : S.z0 - 120;
   }
-  update(dt) {
+  update(dt, hurry = false) {
     switch (this.state) {
       case 'wait':
+        // (someone waiting on the platform: it is never far off)
+        if (hurry && this.timer > 9) this.timer -= dt * 5;
         this.timer -= dt;
         if (this.timer <= 0) {
           this.state = 'arrive';
@@ -882,9 +942,16 @@ export function buildSubway(ctx, scene) {
     trains,
     doors,
     events: [],
-    update(dt) {
+    // hold: bring a train in at once, its doors open (she has just got off it)
+    hold(i, secs = 15) {
+      const tr = trains[i];
+      Object.assign(tr, { state: 'dwell', timer: secs, z: S.stop, v: 0, open: 1 });
+      tr.place();
+    },
+    // waiting: someone is down on the platform
+    update(dt, waiting = false) {
       for (const tr of trains) {
-        tr.update(dt);
+        tr.update(dt, waiting);
         for (const e of tr.events) sub.events.push({ e, train: tr });
         tr.events.length = 0;
       }
@@ -895,8 +962,8 @@ export function buildSubway(ctx, scene) {
       doors.update();
     },
   };
-  ctx.subway = sub;
-  ctx.landmarks.push({ id: 'subway', name: '桜ヶ浜中央駅', x: 252, z: -30 });
+  if (!ctx.far) ctx.subway = sub;
+  ctx.landmarks.push({ id: 'subway', name: `${stationOf(ctx).name}駅`, x: 252, z: -30 });
   ctx.soundSpots.push({ kind: 'station', x: 252, y: yP, z: -14 });
   void UNDER;
   void RNG;

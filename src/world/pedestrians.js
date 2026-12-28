@@ -4,6 +4,8 @@ import { VRMLoaderPlugin } from '@pixiv/three-vrm';
 import { MeshBuilder, PAT } from '../core/builder.js';
 import { RNG } from '../core/rng.js';
 import { ROADS, inRiver, groundH } from './layout.js';
+import { CITY_DZ, cityLights } from './cityplan.js';
+import { G as GL } from '../render/materials.js';
 import { Character, loadAsset, loadMotions } from '../systems/character.js';
 import { makePhone, holdPhone } from './residents.js';
 import { Umbrella, UmbrellaCarrier } from '../systems/umbrella.js';
@@ -92,6 +94,32 @@ const PEOPLE = [
   // sitting on a bench
   { model: 'woman1', act: 'sit', at: [167.8, -29.9], hours: [9, 18] },
   { model: 'girl1', act: 'sit', at: [-45.3, 33], hours: [8, 18] },
+];
+
+// 花見台: they come once she first sets out for the city (z: local, see cityplan.js)
+const C = (x, z) => [x, z + CITY_DZ];
+const CITY_DAY = [7, 23], CITY_LATE = [9, 25];
+const CITY_PEOPLE = [
+  { model: 'girl1', act: 'walk', near: C(252, 0), r: 48, hours: [7, 21] },
+  { model: 'woman1', act: 'walk', near: C(252, 0), r: 48, hours: CITY_LATE, phone: true },
+  { model: 'man1', act: 'walk', near: C(252, 0), r: 48, hours: CITY_LATE },
+  { model: 'woman3', act: 'walk', near: C(252, 0), r: 48, hours: CITY_DAY },
+  { model: 'boy2', act: 'walk', near: C(252, 0), r: 48, hours: [7, 21.5], phone: true },
+  { model: 'girl2', act: 'walk', near: C(252, 0), r: 48, hours: [7, 21] },
+  { model: 'woman2', act: 'walk', near: C(256, 8), r: 50, hours: CITY_LATE },
+  { model: 'man1', act: 'walk', near: C(250, -10), r: 52, hours: CITY_LATE, phone: true },
+  { model: 'woman4', act: 'walk', near: C(248, 6), r: 50, hours: CITY_DAY },
+  { model: 'man1', act: 'walk', near: C(256, 6), r: 50, hours: CITY_LATE },
+  { model: 'boy1', act: 'walk', near: C(300, 40), r: 48, hours: [8, 21.5] },
+  { model: 'woman3', act: 'walk', near: C(300, 44), r: 42, hours: CITY_DAY, phone: true },
+  { model: 'girl1', act: 'walk', near: C(304, 48), r: 40, hours: [9, 21] },
+  { model: 'man1', act: 'walk', near: C(205, -50), r: 46, hours: CITY_LATE },
+  { model: 'woman2', act: 'walk', near: C(205, -50), r: 46, hours: CITY_LATE },
+  { model: 'woman1', act: 'walk', near: C(200, 30), r: 52, hours: CITY_DAY },
+  { act: 'chat', at: C(217.6, -72), hours: CITY_LATE, members: ['girl2', 'boy2', 'girl1'] },
+  { act: 'chat', at: C(280, 49.5), hours: CITY_DAY, members: ['woman1', 'woman4'] },
+  { act: 'chat', at: C(222, -8), hours: CITY_LATE, members: ['man1', 'woman3'] },
+  { model: 'woman2', act: 'sit', at: C(183, -74.6), hours: CITY_DAY },
 ];
 
 // Looks: each instance of a model gets the next combination of a shuffled list, so no two
@@ -190,7 +218,7 @@ function buildWalkGraph(C) {
     return n;
   };
   const findNode = (x, z) => nodes.find((n) => Math.abs(n.x - x) < 0.5 && Math.abs(n.z - z) < 0.5);
-  const addEdge = (pts, kind) => {
+  const addEdge = (pts, kind, gate = null) => {
     if (pts.length < 2) return;
     let len = 0;
     const cum = [0];
@@ -198,7 +226,7 @@ function buildWalkGraph(C) {
     if (len < 1.5) return;
     const a = node(...pts[0]), b = node(...pts[pts.length - 1]);
     if (a === b) return;
-    const e = { a, b, pts, cum, len, kind };
+    const e = { a, b, pts, cum, len, kind, gate };
     a.edges.push(e);
     b.edges.push(e);
     edges.push(e);
@@ -316,7 +344,7 @@ function buildWalkGraph(C) {
       e.b.edges.splice(e.b.edges.indexOf(e), 1);
     }
   }
-  return { nodes, edges, safe };
+  return { nodes, edges, safe, addEdge };
 }
 
 // along an edge's polyline: point and direction at distance s from its start
@@ -682,7 +710,7 @@ class Walker extends Person {
       const out = e.a === n ? along(e, 0) : along(e, e.len);
       const d = e.a === n ? [out.dx, out.dz] : [-out.dx, -out.dz];
       const straight = here.dx * this.dir * d[0] + here.dz * this.dir * d[1];
-      return (e.kind === 'cross' ? 0.6 : 1) * (1 + Math.max(0, straight) * 1.5);
+      return (e.kind === 'cross' ? 0.6 : e.kind === 'sig' ? 1.7 : 1) * (1 + Math.max(0, straight) * 1.5);
     });
     let r = Math.random() * w.reduce((a, b) => a + b, 0);
     let k = 0;
@@ -691,10 +719,21 @@ class Walker extends Person {
     this.e = e;
     this.dir = e.a === n ? 1 : -1;
     this.s = this.dir > 0 ? 0 : e.len;
+    // (at a crossing with lights: until they change)
+    this.held = e.gate && !e.gate();
   }
 
   update(dt, player, cam, hour, agents) {
     if (!this.presence(cam, hour)) return;
+    if (this.held) {
+      if (this.state !== 'pause') this.pause(60, this.set.idle);
+      if (this.e.gate()) {
+        this.held = false;
+        this.walk();
+        this.speed *= 1.22;
+        this.nextPause = Math.max(this.nextPause, 16);
+      }
+    }
     this.nextPause -= dt;
     const prev = [this.e, this.s, this.dir];
     const e = this.e;
@@ -1096,6 +1135,19 @@ export async function createPedestrians(world, scene, near = null) {
   const G = buildWalkGraph(C);
   const bufs = new Map(), protos = new Map();
   const look = wardrobe();
+  // 花見台's pavements and crossings join the same network
+  for (const { pts, kind } of world.city?.walkEdges ?? []) {
+    const fine = [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [ax, az] = pts[i], [bx, bz] = pts[i + 1], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.5));
+      for (let k = i ? 1 : 0; k <= n; k++) {
+        const p = [ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n];
+        if (!G.safe.point(p[0], p[1])) console.warn('blocked pavement in 花見台', p[0].toFixed(1), (p[1] - CITY_DZ).toFixed(1));
+        fine.push(p);
+      }
+    }
+    G.addEdge(fine, kind, kind === 'sig' ? () => cityLights(GL.uTime.value).go : null);
+  }
   const list = [], groups = [];
   const agents = [];
   const view = { x: 0, z: 0, fx: 0, fz: 1 };
@@ -1154,7 +1206,8 @@ export async function createPedestrians(world, scene, near = null) {
   };
   // nearest first, one at a time, so the walk does not stutter while they arrive
   const where = (s) => s.at || s.near || (s.route.axis === 'z' ? [s.route.c, (s.route.a + s.route.b) / 2] : [(s.route.a + s.route.b) / 2, s.route.c]);
-  const order = PEOPLE.slice();
+  const load = (people) => {
+  const order = people.slice();
   const from = near?.();
   if (from) order.sort((a, b) => Math.hypot(where(a)[0] - from.x, where(a)[1] - from.z) - Math.hypot(where(b)[0] - from.x, where(b)[1] - from.z));
   (async () => {
@@ -1186,5 +1239,14 @@ export async function createPedestrians(world, scene, near = null) {
       await new Promise((r) => setTimeout(r, 250));
     }
   })().catch((e) => console.warn('passers-by not loaded:', e));
+  };
+  load(PEOPLE);
+  // the city's own, the first time she takes the train there
+  let cityAsked = false;
+  api.loadCity = () => {
+    if (cityAsked) return;
+    cityAsked = true;
+    load(CITY_PEOPLE);
+  };
   return api;
 }

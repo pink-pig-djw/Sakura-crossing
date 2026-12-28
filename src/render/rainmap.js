@@ -11,10 +11,9 @@ import { BOUNDS } from '../world/layout.js';
 // moves (the train, the bicycle, the people) or floats in the sky.
 
 const Y0 = -60, SPAN = 400; // heights kept: Y0 .. Y0 + SPAN
-const W = 2048, H = 1024;
 const M = 40; // margin round the town (the beach, the sea's edge)
 
-const LEAVE_OUT = new Set(['sky', 'clouds', 'train', 'fireflies', 'petals', 'grass', 'foliage', 'pampas', 'bicycleRoot', 'cats', 'birds', 'traffic', 'shells']);
+const LEAVE_OUT = new Set(['sky', 'clouds', 'train', 'fireflies', 'petals', 'grass', 'foliage', 'pampas', 'bicycleRoot', 'cats', 'birds', 'traffic', 'shells', 'elevatedTrain', 'ride']);
 
 function leftOut(o) {
   for (let p = o; p; p = p.parent) if (LEAVE_OUT.has(p.name)) return true;
@@ -30,18 +29,21 @@ function leftOut(o) {
 }
 
 export class RainMap {
-  constructor() {
-    this.x0 = BOUNDS.x0 - M;
-    this.x1 = BOUNDS.x1 + M;
-    this.z0 = BOUNDS.z0 - M;
-    this.z1 = BOUNDS.z1 + M;
+  // rect: another place's own map ({ x0, x1, z0, z1 }); the town's by default
+  constructor(rect = null, W = 2048, H = 1024) {
+    this.W = W;
+    this.H = H;
+    this.x0 = rect?.x0 ?? BOUNDS.x0 - M;
+    this.x1 = rect?.x1 ?? BOUNDS.x1 + M;
+    this.z0 = rect?.z0 ?? BOUNDS.z0 - M;
+    this.z1 = rect?.z1 ?? BOUNDS.z1 + M;
     this.heights = null; // Float32Array W * H (row 0 at z1)
     this.texture = null;
   }
 
   // draw it (once, with the town built)
   build(renderer, scene) {
-    const { x0, x1, z0, z1 } = this;
+    const { x0, x1, z0, z1, W, H } = this;
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
     const cam = new THREE.OrthographicCamera(x0 - cx, x1 - cx, cz - z0, -(z1 - cz), 1, SPAN + 20);
     cam.position.set(cx, Y0 + SPAN + 10, cz);
@@ -119,10 +121,16 @@ export class RainMap {
     tex.needsUpdate = true;
     rt.dispose();
     this.texture = tex;
-    G.uRainMap.value = tex;
+    this.use();
+    return this;
+  }
+
+  // the map the shaders look at (she is in the town, or in 花見台)
+  use() {
+    const { x0, x1, z0, z1 } = this;
+    G.uRainMap.value = this.texture;
     G.uRainRect.value.set(x0, z1, 1 / (x1 - x0), -1 / (z1 - z0));
     G.uRainRange.value.set(Y0, SPAN);
-    return this;
   }
 
   // the highest surface over (x, z) (far below anything outside the map)
@@ -130,7 +138,7 @@ export class RainMap {
     if (!this.heights) return -1e4;
     const u = (x - this.x0) / (this.x1 - this.x0), v = (this.z1 - z) / (this.z1 - this.z0);
     if (u <= 0 || v <= 0 || u >= 1 || v >= 1) return -1e4;
-    return this.heights[Math.floor(v * H) * W + Math.floor(u * W)];
+    return this.heights[Math.floor(v * this.H) * this.W + Math.floor(u * this.W)];
   }
 
   // is something over a point at height y (a roof over her head)? within r round it

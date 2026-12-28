@@ -266,6 +266,52 @@ export class AudioEngine {
     } else p.setPosition(x, y, z);
   }
 
+  // ------------------------------------------------------------------ 花見台
+  // the city's hum: tyres and engines a street away, a murmur of people that swells and falls
+  // (more by day and in the evening than late at night), a car going by now and then
+  cityBed(dt, s, outside) {
+    if (!this.cityN) {
+      if (!s.city) return;
+      const ctx = this.ctx;
+      const bed = (buf, type, f, q) => {
+        const n = this.loopNoise(buf), fl = ctx.createBiquadFilter(), g = ctx.createGain();
+        fl.type = type;
+        fl.frequency.value = f;
+        fl.Q.value = q;
+        g.gain.value = 0;
+        n.connect(fl).connect(g).connect(this.amb);
+        return { g, fl };
+      };
+      this.cityN = { road: bed(this.brown, 'lowpass', 340, 0.4), talk: bed(this.pink, 'bandpass', 620, 0.9), air: bed(this.white, 'highpass', 5200, 0.3), t: 0, pass: 4 };
+    }
+    const C = this.cityN, k = (s.city ? 1 : 0) * outside;
+    C.t += dt;
+    const late = s.hour > 23 || s.hour < 6 ? 0.45 : 1;
+    this.ease(C.road.g.gain, 0.3 * k * (0.75 + 0.25 * late), 0.9);
+    this.ease(C.talk.g.gain, 0.075 * k * late * (0.7 + 0.3 * Math.sin(C.t * 0.43) * Math.sin(C.t * 0.17 + 1)), 0.5);
+    this.ease(C.air.g.gain, 0.006 * k, 1);
+    C.pass -= dt;
+    if (k > 0.5 && C.pass <= 0) {
+      C.pass = rand(3.5, 9);
+      const ctx = this.ctx, t = ctx.currentTime, n = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), p = ctx.createStereoPanner(), d = Math.random() < 0.5 ? 1 : -1, T = rand(1.8, 3);
+      n.buffer = this.pink;
+      n.loop = true;
+      f.type = 'bandpass';
+      f.Q.value = 0.6;
+      f.frequency.setValueAtTime(420, t);
+      f.frequency.linearRampToValueAtTime(760, t + T * 0.5);
+      f.frequency.linearRampToValueAtTime(320, t + T);
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(rand(0.05, 0.1), t + T * 0.5);
+      g.gain.linearRampToValueAtTime(0, t + T);
+      p.pan.setValueAtTime(-0.8 * d, t);
+      p.pan.linearRampToValueAtTime(0.8 * d, t + T);
+      n.connect(f).connect(g).connect(p).connect(this.amb);
+      n.start(t, Math.random());
+      n.stop(t + T + 0.05);
+    }
+  }
+
   // ------------------------------------------------------------------ sea
   setupSea() {
     const ctx = this.ctx;
@@ -1390,10 +1436,11 @@ export class AudioEngine {
     const dShore = Math.max(0, s.shoreZ - s.z);
     const near = Math.max(0.05, Math.min(1, 26 / (dShore + 14)));
     const outside = 1 - 0.85 * (s.indoor || 0);
-    this.ease(this.seaBed.gain, (0.32 * near + 0.03) * outside, 0.5);
+    this.ease(this.seaBed.gain, s.far ? 0 : (0.32 * near + 0.03) * outside, 0.5);
+    this.cityBed(dt, s, outside);
     this.nextWave -= dt;
     if (this.nextWave <= 0) {
-      if (outside > 0.5) this.waveCrash(near);
+      if (outside > 0.5 && !s.far) this.waveCrash(near);
       this.nextWave = rand(5.5, 9.5);
     }
     // wind: stronger on the hill and the beach
@@ -1403,7 +1450,7 @@ export class AudioEngine {
     this.ease(this.windF.frequency, 420 + 260 * Math.sin(this.windT * 0.13), 1);
 
     // birds by time of day (they keep under cover while it rains)
-    const day = s.night < 0.5 && !s.indoor && !(s.rain && s.rain.amount > 0.15);
+    const day = s.night < 0.5 && !s.indoor && !s.far && !(s.rain && s.rain.amount > 0.15);
     const T = this.timers;
     for (const k in T) T[k] -= dt;
     if (day && T.sparrow <= 0 && s.inTown) {
@@ -1422,8 +1469,8 @@ export class AudioEngine {
       if (s.chime) this.furin(s.chime.x, s.chime.y, s.chime.z);
       T.chime = rand(3, 9);
     }
-    this.ease(this.nightG.gain, s.night > 0.6 ? 0.9 : 0, 1);
-    if (s.night > 0.6) this.ahead(this.clocks.frog, () => rand(0.6, 2.2), (at) => this.frogCall(at), t);
+    this.ease(this.nightG.gain, s.night > 0.6 && !s.far ? 0.9 : 0, 1);
+    if (s.night > 0.6 && !s.far) this.ahead(this.clocks.frog, () => rand(0.6, 2.2), (at) => this.frogCall(at), t);
     else this.clocks.frog.next = undefined;
 
     // crossings
@@ -1447,7 +1494,7 @@ export class AudioEngine {
     if (tr) {
       const vis = tr.state !== 'wait';
       const center = tr.head - tr.dir * tr.length * 0.5;
-      this.setPos(this.trainPan, center, 4, 56);
+      this.setPos(this.trainPan, center, s.trainAt?.y ?? 4, s.trainAt?.z ?? 56);
       const sp = vis ? tr.v : 0;
       this.ease(this.trainG.gain, vis ? 0.12 + sp * 0.05 : 0, 0.4);
       this.ease(this.trainF.frequency, 160 + sp * 40, 0.4);
@@ -1479,13 +1526,13 @@ export class AudioEngine {
             best = tr;
           }
         }
-        if (best) this.setPos(this.subPan, best.x, -3, best.z);
+        if (best) this.setPos(this.subPan, best.x, best.y ?? -3, best.z);
         const audible = s.under || bd < 40;
         this.ease(this.subG.gain, best && audible ? 0.08 + best.v * 0.03 : 0, 0.4);
         this.ease(this.subF.frequency, 140 + (best ? best.v * 30 : 0), 0.4);
         for (const ev of sub.events.splice(0)) {
           if (!s.under) continue;
-          if (['approach', 'doorsOpen', 'melody', 'doorsClose'].includes(ev.e)) this.stationChime(ev.e, 252, -2, -14);
+          if (['approach', 'doorsOpen', 'melody', 'doorsClose'].includes(ev.e)) this.stationChime(ev.e, 252, -2, s.stationZ ?? -14);
         }
       }
       if (s.crosswalks && !s.under) {

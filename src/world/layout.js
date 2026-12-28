@@ -16,6 +16,7 @@
 import { RNG, fbm2, noise2, smoothstep, clamp, softPlus, lerp } from '../core/rng.js';
 import { initSculpt, sculptDelta, sculptHeight, sculptReady, HARBOR, MIKAN, PAMPAS, BRIDGE, TEA, RICE, BORE, CAPE } from './routeplan.js';
 import { ISLAND, islandH } from './islandplan.js';
+import { FAR_Z, farGround, CITY_AREAS } from './cityplan.js';
 
 export const RAIL_Z = 56;
 export const RAIL_Y = 3.0;
@@ -177,6 +178,7 @@ function hillHeight(x, z, d) {
 // Roads and bridges follow this surface; the river channel is carved by terrainH.
 // The hills round the town are then shaped for the cycling loop (routeplan.js).
 export function groundH(x, z) {
+  if (z < FAR_Z) return farGround(z); // (花見台 and the carriage: cityplan.js)
   if (!sculptReady()) initSculpt(baseGroundH, outsideDist, SCULPT_RULES);
   return sculptHeight(x, z) ?? baseGroundH(x, z) + sculptDelta(x, z);
 }
@@ -348,6 +350,7 @@ export function inRiver(x, z) {
 // 凪ノ島 (islandplan.js; its ground is a mesh of its own, world/island.js).
 // Walkable overrides (stairs, platforms, bridges) live in collision.js.
 export function terrainH(x, z) {
+  if (z < FAR_Z) return farGround(z);
   const t = townTerrainH(x, z);
   const ih = islandH(x, z);
   return ih === null ? t : Math.max(t, ih);
@@ -623,6 +626,7 @@ export function eastBlocks() {
 // Named areas for the location banner (first match wins; `under` = underground only)
 // ---------------------------------------------------------------------------
 export const AREAS = [
+  ...CITY_AREAS,
   { name: '地下鉄 桜ヶ浜中央駅', sub: 'Sakuragahama-Chuo Station', x0: 232, x1: 272, z0: -50, z1: 24, under: true },
   // さくら一周ライン (the cycling loop round the hills, routeplan.js)
   { name: 'サイクルステーション', sub: 'Cycle Station · Sakura Loop', x0: 200, x1: 228, z0: 66, z1: 74 },
@@ -681,6 +685,7 @@ export function areaAt(x, z, y = null) {
   const under = y !== null && y < groundH(x, z) - 2.5;
   for (const a of AREAS) {
     if (!!a.under !== under) continue;
+    if (a.yMin !== undefined && (y === null || y < a.yMin)) continue;
     if (x > a.x0 && x < a.x1 && z > a.z0 && z < a.z1) return a;
   }
   return null;

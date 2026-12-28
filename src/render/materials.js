@@ -168,6 +168,9 @@ export function createToonMaterial(opts = {}) {
   if (opts.emissiveFlag || opts.emissiveAll) defines.EMISSIVE_FLAG = '';
   if (opts.emissiveAll) defines.EMISSIVE_ALL = '';
   if (opts.noPattern) defines.NO_PATTERN = '';
+  // (a street full of signs: white boxes stay white paper with a lamp behind, only the
+  // colours burn, so that they can be read)
+  if (opts.softGlow) defines.SOFT_GLOW = '';
   const uniforms = makeUniforms({
     map: { value: opts.map || null },
   });
@@ -232,8 +235,13 @@ export function createToonMaterial(opts = {}) {
         #ifdef EMISSIVE_FLAG
           // emis: 0 = none, 0..1 = glows at night (signs), >1 = always glowing (vending machines)
           float glow = emis > 1.5 ? (0.55 + 0.9 * uNight) : emis * uNight * 1.2;
+          #ifdef SOFT_GLOW
+            float hot = mix(1.45, 0.86, smoothstep(0.25, 0.9, luma(albedo)));
+            col = mix(col, albedo * mix(1.0, hot, uNight), clamp(glow, 0.0, 1.0));
+          #else
           col = mix(col, albedo * (1.0 + 0.6 * uNight), clamp(glow, 0.0, 1.0));
           col += albedo * max(glow - 1.0, 0.0) * 0.8;
+          #endif
         #endif
         col = wetSheen(col, N, vWorldPos, wet, pd);
         col += lampLight(lit, vWorldPos, N, wet, pd);
@@ -336,13 +344,46 @@ export function createWindowMaterial() {
         }
         if (vPattern > 149.5 && vPattern < 199.5) {
           // shop front: lit interior with shelves of goods behind the glass
-          vec2 q = uv * vec2(6.0, 4.0);
-          float shelf = step(0.82, fract(q.y));
-          float item = hash12(floor(q * vec2(3.0, 1.0)) + seed * 37.0);
-          vec3 goods = mix(vec3(0.95, 0.85, 0.6), vec3(0.6, 0.75, 0.95), item);
-          goods = mix(goods, vec3(0.95, 0.55, 0.5), step(0.7, item));
-          vec3 interior = mix(vec3(0.42, 0.38, 0.34), goods * 0.75, step(0.25, fract(q.x + item)) * (1.0 - shelf) * step(0.2, uv.y) * step(uv.y, 0.85));
-          interior *= 0.9 + 0.5 * uNight;
+          // a room about 4.2 m wide, 3 m high and 3.4 m deep behind the pane: the ray goes on
+          // through the glass to its back wall, a side, the floor or the ceiling
+          const vec3 BOX = vec3(4.2, 3.0, 3.4);
+          vec3 rt = normalize(cross(vec3(0.0, 1.0, 0.0), N) + 1e-5);
+          vec3 dd = vec3(dot(-V, rt), -V.y, max(dot(V, N), 0.03));
+          vec3 p0 = vec3(uv.x * BOX.x, uv.y * BOX.y, 0.0);
+          vec3 tt = vec3((dd.x > 0.0 ? BOX.x - p0.x : -p0.x) / (abs(dd.x) < 1e-3 ? 1e-3 : dd.x), (dd.y > 0.0 ? BOX.y - p0.y : -p0.y) / (abs(dd.y) < 1e-3 ? 1e-3 : dd.y), BOX.z / dd.z);
+          float th = min(tt.x, min(tt.y, tt.z));
+          vec3 hp = p0 + dd * th;
+          float style = floor(fract(seed * 23.7) * 4.0);
+          vec3 wallC = style < 1.0 ? vec3(0.62, 0.52, 0.42) : style < 2.0 ? vec3(0.78, 0.76, 0.72) : style < 3.0 ? vec3(0.42, 0.5, 0.56) : vec3(0.7, 0.48, 0.44);
+          vec3 interior;
+          if (th == tt.y) interior = dd.y > 0.0 ? mix(vec3(0.8, 0.78, 0.72), vec3(1.5, 1.45, 1.3), step(abs(fract(hp.z / 1.7) - 0.5), 0.1) * step(abs(fract(hp.x / 1.4) - 0.5), 0.36)) : mix(vec3(0.55, 0.47, 0.38), vec3(0.62, 0.54, 0.45), step(0.5, fract(hp.x)));
+          else {
+            // shelves of goods along the walls, a lit band over them
+            vec2 q = th == tt.z ? hp.xy : vec2(hp.z + 7.0, hp.y);
+            vec2 cell = floor(vec2(q.x / 0.27, q.y / 0.52));
+            float item = hash12(cell + seed * 37.0), tall = 0.3 + 0.5 * hash12(cell + 4.4);
+            vec2 f = fract(vec2(q.x / 0.27, q.y / 0.52));
+            float on = step(0.12, f.x) * step(f.y, tall) * step(0.08, f.y) * step(0.3, q.y) * step(q.y, 2.36) * step(0.16, item);
+            vec3 goods = mix(vec3(0.95, 0.82, 0.55), vec3(0.5, 0.7, 0.92), step(0.45, item));
+            goods = mix(goods, vec3(0.93, 0.5, 0.48), step(0.66, item));
+            goods = mix(goods, vec3(0.96, 0.95, 0.9), step(0.84, item));
+            interior = mix(wallC * (1.0 - 0.3 * step(f.y, 0.08)), goods * 0.92, on);
+            interior *= th == tt.z ? 1.0 : 0.8;
+            interior *= 0.8 + 0.3 * smoothstep(0.0, 2.6, q.y);
+          }
+          // a table of things near the glass
+          float tz = 0.75 / dd.z;
+          vec3 hz = p0 + dd * tz;
+          if (tz < th && hz.x > 0.5 && hz.x < BOX.x - 0.5) {
+            float ci = floor(hz.x / 0.42), hh = 0.72 + 0.62 * hash12(vec2(ci, seed * 91.0));
+            float gap = step(0.14, fract(hz.x / 0.42));
+            if (hz.y < 0.66) interior = wallC * 0.62;
+            else if (hz.y < hh && gap > 0.5) {
+              float it2 = hash12(vec2(ci + 9.0, seed * 53.0));
+              interior = mix(mix(vec3(0.98, 0.72, 0.76), vec3(0.98, 0.9, 0.62), step(0.4, it2)), vec3(0.62, 0.84, 0.86), step(0.72, it2));
+            }
+          }
+          interior *= 0.82 + 0.42 * uNight;
           vec3 c2 = mix(interior, refl, 0.18 + 0.4 * fres);
           float st = smoothstep(0.06, 0.0, abs(fract((uv.x + uv.y * 0.5) * 1.4 + seed) - 0.3) - 0.03);
           c2 += st * uHorizon * 0.25;

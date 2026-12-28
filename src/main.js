@@ -38,6 +38,8 @@ import { GamepadInput, moveFocus, activateFocused, focusEl } from './systems/gam
 import { Body, hoursMinutes } from './systems/body.js';
 import { dateOf, dayIndex, weekdayName } from './systems/calendar.js';
 import { HomeLife } from './systems/home.js';
+import { Travel } from './systems/travel.js';
+import { placeOf, placeDZ, cityLights, CITY_DZ } from './world/cityplan.js';
 import { HOME } from './world/home.js';
 
 const params = new URLSearchParams(location.search);
@@ -122,7 +124,8 @@ tod.setHour(params.has('t') ? parseFloat(params.get('t')) : 10.4);
 // how long she has been up (sleep, tiredness: systems/body.js)
 const body = new Body(tod);
 window.__body = body;
-scene.add(createSky());
+const sky = createSky();
+scene.add(sky);
 const clouds = createClouds();
 scene.add(clouds);
 
@@ -240,12 +243,14 @@ Character.indoorAt = isIndoors;
 for (const it of world.interactables) if (it.sit && /カウンター/.test(it.label || '')) it.sit.counter = true;
 // the rain map (what the rain falls on: roofs, canopies, the ground), drawn once the town
 // stands and before anything that moves is in it; then the rain itself
+const cityRain = new RainMap(world.city.rainRect, 1024, 1024).build(renderer, scene);
 const rainMap = new RainMap().build(renderer, scene);
 rainfall = createRain();
 rainfall.userData.setDensity(QUALITY[quality].lite ? 0.5 : 1);
 scene.add(rainfall);
 // the lamps' light at night, in the shaders (the rain map says which places are under a roof)
-buildLampGrid(world.lamps, (x, z, y) => world.colliders.groundAt(x, z, y), rainMap);
+const cityLamps = buildLampGrid(world.city.lamps, (x, z, y) => world.colliders.groundAt(x, z, y), cityRain);
+const townLamps = buildLampGrid(world.lamps, (x, z, y) => world.colliders.groundAt(x, z, y), rainMap);
 // her bicycle (B to get on and off), in the colour picked last time
 const bike = new Bicycle(world, scene, { audio });
 // さくら一周ライン: timed from the START / GOAL arch (across the promenade and the coast road)
@@ -279,6 +284,8 @@ petals = createPetals(world.petalEmitters, QUALITY.high.petals);
 petals.userData.max = QUALITY.high.petals;
 petals.geometry.instanceCount = QUALITY[quality].petals;
 scene.add(petals);
+const cityPetals = createPetals(world.city.emitters, 1400);
+scene.add(cityPetals);
 const catSys = createCats(world, world.materials, 7);
 const birds = createBirds(world.materials);
 scene.add(birds);
@@ -335,6 +342,29 @@ Promise.allSettled([residentsReady, avatarReady])
   .catch((e) => console.warn('passers-by not loaded:', e));
 ui.lots = world.lots;
 ui.minimap.build(world.landmarks, world.lots, world.berths);
+
+// the trains to 花見台 and back, and which of the places is drawn (systems/travel.js)
+const travel = new Travel({
+  world, scene, player, ui, audio, voice, pipe, sky,
+  rain: { town: rainMap, city: cityRain },
+  lamps: { town: townLamps, city: cityLamps },
+  // (the lights, the sky, the rain and those who load later look after themselves)
+  townOnly: scene.children.filter((o) => (o.isMesh || o.isGroup) && ![sky, clouds, rainfall, cityPetals, world.city.group, world.ride.group].includes(o)),
+  cityOnly: [cityPetals],
+  avatar: () => avatar,
+  toast: (text) => ui.toast(tr(text), 3.4),
+  onBoard: (to) => {
+    if (player.sitting) player.stand();
+    state.today.trains++;
+    if (to === 'city') passersby?.loadCity();
+  },
+  onArrive: (to) => {
+    if (to !== 'city' || state.cityTold) return;
+    state.cityTold = true;
+    ui.toast(tr('花見台に着いた。階段を上がって、街へ出てみよう。'), 4);
+  },
+});
+window.__travel = travel;
 
 // start position: on Sakura-zaka, looking down toward the crossing and the sea
 const START = { x: 30.6, z: -26, yaw: Math.PI, pitch: -0.03 };
@@ -537,7 +567,7 @@ function updateCounts() {
 }
 
 function interact() {
-  if (state.mode !== 'play' || bike.on) return;
+  if (state.mode !== 'play' || bike.on || travel.busy) return;
   if (home?.busy) {
     home.interact();
     return;
@@ -685,9 +715,28 @@ function interact() {
       audio.sfx('gacha');
       setTimeout(() => ui.toast(tf('gacha', { g: pick(GACHA) })), 800);
       break;
+    case 'train':
+    case 'alight':
+    case 'nap':
+      travel.use(it);
+      break;
+    case 'lift': {
+      if (travel.busy) break;
+      player.enabled = false;
+      audio.sfx('chime');
+      travel.fade(1, 0.4, () => {
+        travel.put(it.to.x, it.to.y, it.to.z + placeDZ(player.pos.z), it.to.yaw);
+        player.enabled = true;
+        travel.fade(0, 0.6);
+      });
+      break;
+    }
+    case 'city':
+      cityThing(it);
+      break;
     case 'ticket':
       audio.sfx('ticket');
-      ui.toast('桜ヶ浜中央 → 汐見、180円のきっぷを買った。');
+      ui.toast(placeOf(player.pos.z) === 'city' ? '花見台 → 桜ヶ浜中央、170円のきっぷを買った。' : '桜ヶ浜中央 → 花見台、170円のきっぷを買った。1番線から乗れる。');
       town.onInteract(it);
       break;
     case 'resident':
@@ -713,6 +762,75 @@ function interact() {
   updateCounts();
 }
 
+// things to do in 花見台
+const PRIZES = ['ねこのぬいぐるみ', 'ひよこのクッション', 'くまのキーホルダー', 'いるかのぬいぐるみ', 'さくら色のうさぎ', '電車のプラレプリカ', 'おばけのマスコット'];
+const EATS = {
+  ramen: ['龍月の醤油らーめん。湯気の向こうで、チャーシューがとろける。', '味玉をのせてもらった。スープまで飲みほした。'],
+  oden: ['大根と玉子、それからはんぺん。だしがしみて、ほっとする味。', '「餅巾着、おまけだよ」——一つ多くもらった。'],
+  kushi: ['揚げたての串カツ。ソースの二度漬けは禁止。', 'れんこんとうずら。さくっと軽い音がした。'],
+};
+const SCOPE = ['ずっと南に、海が光っている。桜ヶ浜はあのあたり。', 'スクランブル交差点の人の波が、豆つぶみたいに見える。', '花見台タワーの展望台で、誰かが手を振っている……気がする。'];
+let cranes = 0;
+function cityThing(it) {
+  switch (it.what) {
+    case 'crane': {
+      audio.sfx('gacha');
+      cranes++;
+      // (it gives in on the fourth go at the latest)
+      const win = Math.random() < 0.3 || cranes >= 4;
+      setTimeout(() => {
+        if (win) {
+          cranes = 0;
+          state.prizes = (state.prizes ?? 0) + 1;
+          audio.sfx('lapDone');
+          ui.toast(tf('crane', { g: pick(PRIZES) }), 3.4);
+        } else ui.toast(pick(['ああっ、おしい。アームからすべり落ちた。', '持ち上がった……と思ったのに。', 'あと少し。穴のふちで止まった。']));
+      }, 1500);
+      break;
+    }
+    case 'arcade':
+      audio.sfx('lapStart');
+      setTimeout(() => {
+        audio.sfx('lapCp');
+        ui.toast(tf('rhythm', { n: 60 + Math.floor(Math.random() * 41) }), 3);
+      }, 1200);
+      break;
+    case 'purikura':
+      audio.sfx('chime');
+      setTimeout(() => ui.sparkle(), 700);
+      setTimeout(() => ui.toast('はい、チーズ！　きらきらのプリクラができた。', 3), 900);
+      break;
+    case 'ramen':
+    case 'oden':
+    case 'kushi':
+      player.sit(it.sit);
+      audio.sfx('sit');
+      setTimeout(() => {
+        audio.sfx('register');
+        ui.toast(pick(EATS[it.what]), 4);
+      }, 900);
+      break;
+    case 'bar':
+      ui.toast(pick(['のれんの向こうから、笑い声と焼ける匂い。まだ少し早いかな。', '「いらっしゃい」——大人の店だ。いつか来よう。', '黒板に「本日のおすすめ 春キャベツ」。']), 3);
+      break;
+    case 'scope':
+      audio.sfx('page');
+      ui.toast(pick(SCOPE), 4);
+      break;
+    case 'hana':
+      ui.toast('ハナ像。昔、駅で毎日だれかを待っていた猫だという。待ち合わせはいつもここ。', 4.2);
+      break;
+    case 'bridge':
+      ui.toast('信号が変わると、四方から人が流れだす。', 3);
+      break;
+    case 'koban':
+      ui.toast(pick(['「海へ帰るなら、地下鉄の2番線ですよ」', '「百貨店の屋上は、夕方がきれいです」', '「横丁は北西の路地。入口に赤い門があります」']), 3.4);
+      break;
+    default:
+      break;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // the bicycle
 // ---------------------------------------------------------------------------
@@ -721,6 +839,10 @@ function toggleBike() {
   if (state.mode !== 'play' || boat.on || home?.busy) return;
   if (bike.on) {
     bike.dismount();
+    return;
+  }
+  if (travel.place !== 'town' || travel.busy) {
+    ui.toast(travel.place === 'ride' ? '車内では自転車に乗れない。' : '自転車は桜ヶ浜に置いてきた。', 2.4);
     return;
   }
   if (player.sitting) player.stand();
@@ -938,6 +1060,8 @@ function backToPlay() {
 // where it is tied up
 function mapView() {
   const x = player.pos.x, z = player.pos.z;
+  const place = placeOf(z);
+  if (place !== 'town') return { x, z, yaw: player.yaw, place, k: world.ride.k, north: world.ride.north };
   const away = x < BOUNDS.x0 || x > BOUNDS.x1 || z < BOUNDS.z0 || z > BOUNDS.z1;
   return { x, z, yaw: player.yaw, sea: boat.on || away, boat: boat.on ? null : { x: boat.x, z: boat.z } };
 }
@@ -1032,6 +1156,10 @@ function goHome() {
   if (state.mode !== 'map') return;
   if (boat.on || bike.on) {
     ui.toast(boat.on ? 'ボートを桟橋に着けてから帰ろう。' : '自転車を降りてから帰ろう。', 2.6);
+    return;
+  }
+  if (travel.riding || travel.busy) {
+    ui.toast('電車を降りてから帰ろう。', 2.6);
     return;
   }
   backToPlay();
@@ -1297,8 +1425,10 @@ const walkers = []; // feet positions of everyone the train must not run into
 let prevHour = tod.hour;
 const WHITE = new THREE.Color(1, 1, 1);
 let umbrellas = false;
-const covered = (x, y, z) => rainMap.covered(x, y, z, 0.3);
+const covered = (x, y, z) => travel.covered(x, y, z);
 const fwd = new THREE.Vector3();
+// the scramble's crossing sounds
+const CITY_WALKS = [[252, -7, 1], [252, 15, 1], [241, 4, 0], [263, 4, 0]].map(([x, z, axis]) => ({ x, z: z + CITY_DZ, axis }));
 const headPos = new THREE.Vector3(), focusAt = new THREE.Vector3();
 // where the protagonist looks: what she is about to use (a person's face, a thing at chest height)
 function focusPoint(it) {
@@ -1314,6 +1444,7 @@ function frame() {
   const dt = Math.min((now - lastNow) / 1000, 0.1);
   lastNow = now;
   simulate(dt);
+  travel.sync(camera.position.z);
 
   // render
   pipe.setIndoor(cameraIndoors(), dt);
@@ -1335,7 +1466,7 @@ function frame() {
 // above it: from up there the town would be wanted in it too)
 function nearSea() {
   const c = camera.position;
-  return c.z > 58 && c.y < 160 && !cameraIndoors();
+  return c.z > 58 && c.y < 160 && !cameraIndoors() && travel.place === 'town';
 }
 
 // one step of the town, the walk and the sounds (everything but drawing the frame)
@@ -1399,7 +1530,11 @@ function simulate(dt) {
       rumbleT = 0.3;
     }
   }
+  const inCity = travel.place === 'city';
+  world.onPlatform = travel.place === 'town' && player.pos.y < 0 && walking; // (a train is never far off then)
   for (const u of world.updaters) u(t, dt);
+  if (inCity) world.city.update(t, dt, player.pos, walking);
+  travel.update(state.mode === 'play' ? dt : 0, t);
   world.grass?.update(camera);
   world.cullInteriors?.(camera.position);
   // (she is still there behind a menu or the map: doors stay open for her, cars wait)
@@ -1454,6 +1589,7 @@ function simulate(dt) {
   passersby?.update(dt, state.mode === 'play' ? { pos: player.pos, head } : null, camera, tod.hour, aroundThem);
   birds.userData.update(t);
   anims.update(t, tod.hour);
+  if (cityPetals.visible) cityPetals.material.uniforms.uGust.value = petals.material.uniforms.uGust.value;
   clouds.userData.update(camera, t);
   rainfall.userData.update(dt, avatar?.canopy?.() ?? null);
   // (the sea's level rises and falls a little, slowly: the whole surface going up and down by a
@@ -1499,11 +1635,15 @@ function simulate(dt) {
         ui.showArea(a);
         state.visited.add(name);
         seeToday(name);
+        if (a.under && !state.subwayTold && travel.place === 'town') {
+          state.subwayTold = true;
+          ui.toast('1番線の電車で、となり駅の花見台へ行ける。にぎやかな街だ。', 4.5);
+        }
       }
       state.lastArea = name;
     }
     ui.setCrosshair(player.pointerLocked && player.view === 'first');
-    ui.minimap.update(dt, { ...mapView(), bike: !bike.on && bike.parked ? bike.parked : null });
+    ui.minimap.update(dt, { ...mapView(), bike: travel.place === 'town' && !bike.on && bike.parked ? bike.parked : null });
   } else {
     ui.setPrompt(null);
     ui.setBike(null);
@@ -1534,11 +1674,17 @@ function simulate(dt) {
       }
     }
     const cx = camera.position.x, cz = camera.position.z, feet = player.pos.y;
-    const under = state.mode === 'play' && feet < groundH(cx, cz) - 2.5 && cx > SUBWAY.x0 - 6 && cx < SUBWAY.x1 + 6 && cz > SUBWAY.z0 - 100 && cz < SUBWAY.z1 + 70;
+    const place = travel.place, far = place !== 'town', inTrain = place === 'ride';
+    const under = state.mode === 'play' && inSubway(cx, feet, cz);
     const inside = state.mode === 'play' && (world.indoorRects || []).some((r) => cx > r.x0 && cx < r.x1 && cz > r.z0 && cz < r.z1 && feet > r.y0 && feet < r.y1);
     const rz = Math.min(Math.max(cz, RIVER.zHead), 100), rx = Math.min(Math.max(cx, RIVER.x - RIVER.inner), RIVER.x + RIVER.inner);
     const river = { x: rx, y: 2, z: rz, d: Math.hypot(cx - rx, cz - rz), weir: WEIRS.some((w) => Math.abs(rz - w.z - 1) < 5) };
     for (const c of world.crosswalkSounds || []) c.walk = walkState(G.uTime.value, c.axis) === 'walk';
+    for (const c of CITY_WALKS) c.walk = cityLights(G.uTime.value).ped !== 'stop';
+    // aboard, the train heard is the one she is in
+    const S = inTrain ? travel.sound : null;
+    const heard = far ? { state: inTrain || world.city.life.train.state === 'run' ? 'run' : 'wait', head: inTrain ? S.x : world.city.life.train.head, dir: inTrain ? 1 : world.city.life.train.dir, length: inTrain ? 0 : world.city.life.train.length, v: inTrain ? S.v * 0.45 : world.city.life.train.v * 0.8, events: [] } : train;
+    const sub = inTrain ? { trains: [{ state: 'run', x: S.x, y: S.y, z: S.z, v: S.v * (0.3 + 0.35 * S.tunnel) }], events: [] } : far ? world.city.station : world.subway;
     const room = state.mode === 'play' ? (world.indoorRects || []).find((r) => r.name && cx > r.x0 && cx < r.x1 && cz > r.z0 && cz < r.z1 && feet > r.y0 && feet < r.y1)?.name ?? null : null;
     // voices read this frame's train / subway events before the soundscape consumes them
     town.update(dt, {
@@ -1550,9 +1696,10 @@ function simulate(dt) {
       room,
       hour: tod.hour,
       dHour: tod.hour - lastHour,
-      train,
-      subway: world.subway,
-      crosswalks: world.crosswalkSounds,
+      train: far ? null : train,
+      subway: inTrain ? null : sub,
+      crosswalks: far ? [] : world.crosswalkSounds,
+      far,
     });
     audio.update(dt, {
       x: cx,
@@ -1560,25 +1707,29 @@ function simulate(dt) {
       z: cz,
       fx: fwd.x,
       fz: fwd.z,
-      shoreZ: shoreZ(cx),
+      shoreZ: far ? cz + 900 : shoreZ(cx),
+      far,
+      city: place === 'city',
+      stationZ: -14 + placeDZ(cz),
+      trainAt: inTrain ? { y: S.y, z: S.z } : far ? world.city.life.train : null,
       night: G.uNight.value,
       hour: tod.hour,
-      inTown: cz < 60,
+      inTown: cz < 60 && !far,
       indoor: under || inside ? 1 : 0,
       under,
       river,
-      subway: world.subway,
-      crosswalks: world.crosswalkSounds,
-      crossings: world.crossings,
-      train,
+      subway: sub,
+      crosswalks: far ? (inTrain ? [] : CITY_WALKS) : world.crosswalkSounds,
+      crossings: far ? [] : world.crossings,
+      train: heard,
       chime,
       station: { x: (STATION.platX0 + STATION.platX1) / 2, z: STATION.platZ0 },
-      route: routeAmbience(cx, cz),
+      route: far ? null : routeAmbience(cx, cz),
       rain: {
         amount: weather.rain,
         wet: weather.wet,
         umbrella: avatar?.canopy() && player.view === 'third' ? 1 : 0,
-        shelter: weather.rain > 0.01 && rainMap.covered(cx, camera.position.y + 0.4, cz),
+        shelter: weather.rain > 0.01 && covered(cx, camera.position.y + 0.4, cz),
       },
     });
   }
@@ -1601,8 +1752,14 @@ function cameraIndoors() {
   return isIndoors(x, y, z);
 }
 // under a roof or underground (characters there are lit by the room)
+function inSubway(x, y, z) {
+  const lz = z - placeDZ(z);
+  return y < groundH(x, z) - 2.5 && x > SUBWAY.x0 - 6 && x < SUBWAY.x1 + 6 && lz > SUBWAY.z0 - 100 && lz < SUBWAY.z1 + 70;
+}
 function isIndoors(x, y, z) {
-  if (y < groundH(x, z) - 2.5 && x > SUBWAY.x0 - 6 && x < SUBWAY.x1 + 6 && z > SUBWAY.z0 - 100 && z < SUBWAY.z1 + 70) return true;
+  if (inSubway(x, y, z)) return true;
+  // (out in the open by day the sun comes into the carriage, and falls on her)
+  if (placeOf(z) === 'ride') return world.ride.tunnel > 0.5 || G.uNight.value > 0.5;
   return (world.indoorRects || []).some((r) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1 && y > r.y0 && y < r.y1);
 }
 
@@ -1623,6 +1780,8 @@ window.__setView = (cam, hour) => {
   tod.update(0);
   window.__tuneHook?.(); // (comparison shots: overrides applied after the time of day)
   clouds.userData.update(camera, G.uTime.value);
+  travel.sync(camera.position.z);
+  if (travel.place === 'city') world.city.update(G.uTime.value, 0, null, false);
   world.grass?.update(camera);
   world.cullInteriors?.(camera.position);
   pipe.setIndoor(cameraIndoors(), 0);

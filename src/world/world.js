@@ -31,6 +31,8 @@ import { buildPier } from './pier.js';
 import { buildFireflies } from './fireflies.js';
 import { buildHome } from './home.js';
 import { roadDist } from './routeplan.js';
+import { buildCity } from './city.js';
+import { buildRide } from './ride.js';
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
@@ -247,7 +249,7 @@ export async function buildWorld(scene, opts = {}) {
   buildSentoInterior(ctx);
   AUDIT.tag = 'subway';
   const subway = buildSubway(ctx, scene);
-  ctx.updaters.push((t, dt) => subway.update(dt));
+  ctx.updaters.push((t, dt) => subway.update(dt, ctx.onPlatform));
   for (const v of ctx.vending) buildVending(ctx, v.x, v.z, v.ry, v.seed, v.n ?? (new RNG(v.seed).chance(0.5) ? 2 : 1));
 
   progress(0.7, '桜を植えています');
@@ -314,6 +316,15 @@ export async function buildWorld(scene, opts = {}) {
   scene.add(boats);
   ctx.updaters.push((t, dt) => boats.userData.update(t, dt));
   buildTrain(ctx, scene);
+  // everything so far is the town: what follows stands far away and is drawn only there
+  progress(0.93, '花見台の街を組み立てています');
+  await tick();
+  AUDIT.tag = 'city';
+  ctx.city = buildCity(ctx, scene);
+  await tick();
+  AUDIT.tag = 'ride';
+  ctx.ride = buildRide(ctx, scene, ctx.city.atlas);
+  ctx.ride.finish(ctx.city.materials);
   progress(1, '完成');
   return ctx;
 }

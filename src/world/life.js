@@ -379,7 +379,7 @@ export function nearestShoreDistance(x, z) {
 // ---------------------------------------------------------------------------
 // Traffic on the coastal road (cars appear from one tunnel and leave by the other)
 // ---------------------------------------------------------------------------
-function miniKit() {
+export function miniKit() {
   const mk = () => new MeshBuilder();
   const k = { t: mk(), w: mk(), s: mk(), e: mk(), d: mk() };
   k.t.detail = k.d;

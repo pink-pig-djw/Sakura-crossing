@@ -1,3 +1,4 @@
+import { CITY_DZ, DEPT, YOKO, CENTERGAI, SQUARE, RAIL_EL, BRIDGE2, GAME } from '../world/cityplan.js';
 import { BOUNDS, terrainH, ROADS, roadRect, PARK, PLAZA, SHRINE, STATION, SEAWALL_Z, shoreZ, BREAKWATER, RAIL_Z, CROSSINGS, RIVER, BRIDGES, SUBWAY, SHORE, TUNNEL, STEPPING_Z, outsideDist, eastBlocks, SCHOOL, EAST2, SEA, PIER } from '../world/layout.js';
 import { ISLAND, islandH, pathPoints, PATH_W } from '../world/islandplan.js';
 import { MAIN, GYM } from '../world/school.js';
@@ -665,6 +666,9 @@ export class UI {
   openMap(player, landmarks) {
     this.el.map.hidden = false;
     this.mapArgs = [player, landmarks, this.lots];
+    const h2 = this.el.map.querySelector('h2');
+    h2.dataset.ja = player?.place && player.place !== 'town' ? '花見台 街あるき地図' : '桜ヶ浜 散歩マップ';
+    h2.textContent = tr(h2.dataset.ja);
     drawMap(this.el.mapCanvas, ...this.mapArgs);
   }
   closeMap() {
@@ -1069,7 +1073,133 @@ function playerArrow(c, size = 1) {
   c.stroke();
 }
 
+// ---------------------------------------------------------------------------
+// 花見台 (local coordinates, cityplan.js), and the line between the two places
+// ---------------------------------------------------------------------------
+const CMAP = { x0: 160, x1: 344, z0: -114, z1: 94 };
+const CITY_LABELS = [
+  ['花見台駅', 203, -89, '#273049'], ['駅前広場', 200, -71, '#273049'], ['ハナ像', 214, -66, '#8a6a3a'], ['花見横丁', 205, -36, '#c0392b'],
+  ['スクランブル交差点', 252, 4, '#273049'], ['ゲームパーク ピコピコ', 224, -18, '#8a3ab0'], ['花見台ビジョン', 283, -20, '#2f6fb8'], ['花見台百貨店', 216, 38, '#8a1f3a'],
+  ['センター街', 304, 49.5, '#d24a86'], ['歩道橋', 252, 71, '#2f8a76'], ['家電のミライ', 282, -57, '#c0392b'], ['Ⓜ 1', 238, -31, '#1f8a7e'], ['Ⓜ 2', 266, -31, '#1f8a7e'],
+];
+function drawCityBase(c, W, H, P, s) {
+  const rect = (x0, z0, x1, z1, col) => {
+    const [a, b] = P(x0, z0), [d, e] = P(x1, z1);
+    c.fillStyle = col;
+    c.fillRect(a, b, d - a, e - b);
+  };
+  c.fillStyle = '#e4e0d8';
+  c.fillRect(0, 0, W, H);
+  for (const [a, b, d, e] of [[100, -98, 244, -4], [260, -98, 404, -4], [100, 12, 244, 100], [260, 12, 404, 100]]) rect(a, b, d, e, '#f4efe2');
+  rect(244, -400, 260, 400, '#ffffff');
+  rect(-100, -4, 600, 12, '#ffffff');
+  const B = '#e6d3c8';
+  for (const [a, b, d, e] of [[213, -62, 234.5, -31], [168, -62, 196.3, -10.5], [196.6, -62, 203, -10.5], [207, -62, 212.7, -10.5], [269.5, -97, 292, -10.5], [292.3, -34, 354, -10.5], [150, 18.5, 195.7, 54], [168, 60, 234.5, 98], [269.5, 18.5, 354, 46], [269.5, 53, 354, 71], [269.5, 71.3, 290, 98], [150, -98, 166, -10]]) rect(a, b, d, e, B);
+  rect(168, -98, 234.5, -80, '#9aa7b8');
+  rect(SQUARE.x0, SQUARE.z0, SQUARE.x1, SQUARE.z1, '#e8dcc8');
+  rect(DEPT.x0, DEPT.z0, DEPT.x1, DEPT.z1, '#e8b8bc');
+  rect(GAME.x0, GAME.z0, GAME.x1, GAME.z1, '#d8c0ea');
+  rect(269.5, -33, 292, -10.5, '#bcd4ea');
+  rect(YOKO.x0, YOKO.z0, YOKO.x1, YOKO.z1, '#f6c8a0');
+  rect(CENTERGAI.x0, CENTERGAI.z0, 354, CENTERGAI.z1, '#f8cfe0');
+  // the zebras of the scramble
+  c.strokeStyle = '#c8ccd2';
+  c.lineWidth = Math.max(1.5, 3 * s);
+  c.setLineDash([Math.max(1.5, 0.8 * s), Math.max(1.5, 0.8 * s)]);
+  for (const [a, b, d, e] of [[245, -7, 259, -7], [245, 15, 259, 15], [241, -3, 241, 11], [263, -3, 263, 11], [246, -2, 258, 10], [246, 10, 258, -2]]) {
+    c.beginPath();
+    c.moveTo(...P(a, b));
+    c.lineTo(...P(d, e));
+    c.stroke();
+  }
+  c.setLineDash([]);
+  // the elevated line, the footbridge, the subway under the avenue
+  rect(-100, RAIL_EL.z0, 600, RAIL_EL.z1, '#8a919c');
+  rect(-100, -105.2, 600, -104.2, '#ffffff');
+  rect(BRIDGE2.x0, BRIDGE2.z0, BRIDGE2.x1, BRIDGE2.z1, '#7fbcae');
+  c.setLineDash([4, 4]);
+  c.strokeStyle = '#1fa89a';
+  c.lineWidth = 1.5;
+  {
+    const [ax, az] = P(SUBWAY.x0, SUBWAY.z0), [bx, bz] = P(SUBWAY.x1, SUBWAY.z1);
+    c.strokeRect(ax, az, bx - ax, bz - az);
+  }
+  c.setLineDash([]);
+  for (const e of SUBWAY.exits) rect(e.x0, e.z0, e.x1, e.z1, '#1fa89a');
+  c.fillStyle = '#f2b6c8';
+  for (const [x, z] of [[176, -71], [190, -71], [226, -71], [243, -62], [243, -46], [261, -62], [261, -46], [243, 34], [243, 47], [261, 34]]) {
+    c.beginPath();
+    c.arc(...P(x, z), 2 * s, 0, Math.PI * 2);
+    c.fill();
+  }
+}
+let cityBase = null;
+const CITY_K = 4;
+function cityImage() {
+  if (!cityBase) {
+    cityBase = document.createElement('canvas');
+    cityBase.width = (CMAP.x1 - CMAP.x0) * CITY_K;
+    cityBase.height = (CMAP.z1 - CMAP.z0) * CITY_K;
+    drawCityBase(cityBase.getContext('2d'), cityBase.width, cityBase.height, (x, z) => [(x - CMAP.x0) * CITY_K, (z - CMAP.z0) * CITY_K], CITY_K);
+  }
+  return cityBase;
+}
+// between the stations: the line, and the train on it
+function drawLine(c, W, H, player, px) {
+  c.fillStyle = '#f4efe2';
+  c.fillRect(0, 0, W, H);
+  const xa = W * 0.2, xb = W * 0.8, y = H * 0.5, k = player.north ? player.k : 1 - player.k;
+  c.strokeStyle = '#1fa89a';
+  c.lineWidth = px * 0.5;
+  c.lineCap = 'round';
+  c.beginPath();
+  c.moveTo(xa, y);
+  c.lineTo(xb, y);
+  c.stroke();
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  for (const [x, t] of [[xb, '桜ヶ浜中央'], [xa, '花見台']]) {
+    c.beginPath();
+    c.arc(x, y, px * 0.62, 0, Math.PI * 2);
+    c.fillStyle = '#ffffff';
+    c.fill();
+    c.lineWidth = px * 0.22;
+    c.strokeStyle = '#273049';
+    c.stroke();
+    c.font = mapFont(Math.round(px));
+    outlinedText(c, tr(t), x, y + px * 1.9, '#273049', px * 0.3);
+  }
+  c.beginPath();
+  c.arc(xb + (xa - xb) * k, y, px * 0.5, 0, Math.PI * 2);
+  c.fillStyle = '#e2708f';
+  c.fill();
+}
+function drawCityMap(canvas, player) {
+  const c = canvas.getContext('2d'), W = canvas.width, H = canvas.height;
+  const s = Math.min(W / (CMAP.x1 - CMAP.x0), H / (CMAP.z1 - CMAP.z0));
+  const ox = (W - (CMAP.x1 - CMAP.x0) * s) / 2, oz = (H - (CMAP.z1 - CMAP.z0) * s) / 2;
+  const P = (x, z) => [ox + (x - CMAP.x0) * s, oz + (z - CMAP.z0) * s];
+  drawCityBase(c, W, H, P, s);
+  c.font = mapFont(14);
+  c.textAlign = 'center';
+  c.textBaseline = 'alphabetic';
+  for (const [txt, x, z, col] of CITY_LABELS) outlinedText(c, tr(txt), P(x, z)[0], P(x, z)[1] + 5, col);
+  c.save();
+  c.translate(...P(player.x, player.z - CITY_DZ));
+  c.rotate(-player.yaw);
+  playerArrow(c);
+  c.restore();
+}
+
 export function drawMap(canvas, player, landmarks, lots) {
+  if (player?.place === 'city') {
+    drawCityMap(canvas, player);
+    return;
+  }
+  if (player?.place === 'ride') {
+    drawLine(canvas.getContext('2d'), canvas.width, canvas.height, player, 22);
+    return;
+  }
   if (player?.sea) {
     drawChart(canvas, player);
     return;
@@ -1396,6 +1526,54 @@ class Minimap {
     this.range = MINI_RANGE;
   }
 
+  // in 花見台 (heading up, like the town), or on the train (the line and where it is)
+  far(c, N, R, dpr, player) {
+    c.save();
+    c.clearRect(0, 0, N, N);
+    c.beginPath();
+    c.arc(R, R, R, 0, Math.PI * 2);
+    c.clip();
+    if (player.place === 'ride') {
+      drawLine(c, N, N, player, 11 * dpr);
+      c.restore();
+      return;
+    }
+    const k = R / 52, x = player.x, z = player.z - CITY_DZ, img = cityImage(), sc = k / CITY_K;
+    c.fillStyle = '#e4e0d8';
+    c.fillRect(0, 0, N, N);
+    c.translate(R, R);
+    c.rotate(player.yaw);
+    c.drawImage(img, (CMAP.x0 - x) * k, (CMAP.z0 - z) * k, img.width * sc, img.height * sc);
+    c.restore();
+    const cs = Math.cos(player.yaw), sn = Math.sin(player.yaw);
+    c.font = mapFont(Math.round(11 * dpr));
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    const placed = [];
+    for (const [txt, lx, lz, col] of CITY_LABELS) {
+      const dx = (lx - x) * k, dz = (lz - z) * k, px = dx * cs - dz * sn, py = dx * sn + dz * cs;
+      if (px * px + py * py > (R - 14 * dpr) ** 2) continue;
+      const label = tr(txt), hw = c.measureText(label).width / 2 + 2 * dpr, lh = 13 * dpr;
+      const box = [px - hw, py - lh / 2, px + hw, py + lh / 2];
+      if (Math.abs(px) < hw + 9 * dpr && Math.abs(py) < lh / 2 + 11 * dpr) continue;
+      if (placed.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) continue;
+      placed.push(box);
+      outlinedText(c, label, R + px, R + py, col, 3 * dpr);
+    }
+    const nx = R + sn * (R - 10 * dpr), ny = R - cs * (R - 10 * dpr);
+    c.beginPath();
+    c.arc(nx, ny, 8 * dpr, 0, Math.PI * 2);
+    c.fillStyle = '#273049';
+    c.fill();
+    c.fillStyle = '#fff';
+    c.font = `700 ${Math.round(10 * dpr)}px sans-serif`;
+    c.fillText('N', nx, ny + 0.5);
+    c.save();
+    c.translate(R, R);
+    playerArrow(c, 0.85 * dpr);
+    c.restore();
+  }
+
   update(dt, player) {
     if (!this.base || this.canvas.hidden) return;
     this.t -= dt;
@@ -1411,6 +1589,10 @@ class Minimap {
     }
     const c = cv.getContext('2d');
     const R = N / 2;
+    if (player.place === 'city' || player.place === 'ride') {
+      this.far(c, N, R, dpr, player);
+      return;
+    }
     // out on the water it looks further about (easing out and back)
     this.range += ((player.sea ? MINI_SEA : MINI_RANGE) - this.range) * 0.12;
     const range = this.range;
