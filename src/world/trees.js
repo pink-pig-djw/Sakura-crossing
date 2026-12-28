@@ -260,13 +260,13 @@ export function buildTrees(ctx, specs) {
       const fb = fol.get('cedar', sp.x, sp.z);
       const top = V(sp.x + lean.x * H, y0 + H, sp.z + lean.z * H);
       const R = rng.range(2.2, 2.8) * s;
-      const base = rng.range(0.3, 0.4);
-      const tiers = 9;
+      const base = rng.range(0.22, 0.34);
+      const tiers = 11;
       for (let k = 0; k < tiers; k++) {
         const t = k / (tiers - 1);
         const y = y0 + H * (base + (1 - base) * t * 0.95);
-        const r = R * Math.pow(1 - t * 0.88, 1.05) + 0.2;
-        const n = Math.max(3, Math.round(7 - t * 4));
+        const r = R * Math.pow(1 - t * 0.9, 0.9) + 0.15;
+        const n = Math.max(3, Math.round(6.4 - t * 4));
         const a0 = rng.next() * Math.PI * 2;
         const cy = V(sp.x + lean.x * (y - y0), y, sp.z + lean.z * (y - y0));
         for (let i = 0; i < n; i++) {
@@ -274,13 +274,13 @@ export function buildTrees(ctx, specs) {
           const p = V(cy.x + Math.cos(a) * r * 0.58, y + rng.range(-0.2, 0.2), cy.z + Math.sin(a) * r * 0.58);
           const nrm = V(Math.cos(a), 0.4, Math.sin(a)).normalize();
           const col = CEDAR_COLS[(k + i) % CEDAR_COLS.length].clone().multiplyScalar(0.86 + t * 0.2);
-          fb.card4(p, nrm, col, cy, (0.5 + r * 0.36) * rng.range(0.9, 1.12), rng.range(-0.25, 0.25));
+          fb.card4(p, nrm, col, cy, (0.62 + r * 0.44) * rng.range(0.9, 1.15), rng.range(-0.2, 0.2));
         }
         // a darker core so the spire reads solid between the sprays
         const dk = CEDAR_COLS[2].clone().multiplyScalar(0.62);
-        fb.card4(cy.clone(), V(0, 0.3, 1).normalize(), dk, cy, 0.35 + r * 0.32, 0);
+        fb.card4(cy.clone(), V(0, 0.3, 1).normalize(), dk, cy, 0.55 + r * 0.4, 0);
       }
-      fb.card4(top.clone().add(V(0, -0.5, 0)), V(0, 1, 0), CEDAR_COLS[1], top, 1.1 * s, 0);
+      fb.card4(top.clone().add(V(0, -0.35, 0)), V(0, 1, 0), CEDAR_COLS[1], top, 0.8 * s, 0);
       ctx.colliders.addCircle(sp.x, sp.z, r0 + 0.1);
     } else if (sp.kind === 'blackpine') {
       // クロマツ by the sea: a tall trunk bent by the wind, flat pads of needles at the top

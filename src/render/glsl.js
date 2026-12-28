@@ -180,9 +180,25 @@ vec3 applyPattern(vec3 albedo, float patF, vec2 uv, vec3 wp, vec3 N) {
   } else if (pat == 9) { // grass
     float n1 = fbm3(wp.xz * 0.35);
     float n2 = vnoise(wp.xz * 5.0);
-    albedo *= 0.82 + 0.3 * n1;
-    albedo *= 0.92 + 0.14 * n2;
-    albedo = mix(albedo, albedo * vec3(1.05, 1.08, 0.82), smoothstep(0.55, 0.75, n1));
+    // painted in patches: a mid green, lighter islands and darker hollows, their edges ragged
+    // like the end of a brush
+    float rag = (n2 - 0.5) * 0.10 + (vnoise(wp.xz * vec2(17.0, 11.0)) - 0.5) * 0.09;
+    float hi = smoothstep(0.53, 0.56, n1 + rag), lo = 1.0 - smoothstep(0.37, 0.40, n1 - rag);
+    float broad = vnoise(wp.xz * 0.06);
+    albedo *= 0.93 + 0.10 * broad;
+    albedo *= mix(vec3(1.0), vec3(1.10, 1.08, 0.90), hi);
+    albedo *= mix(vec3(1.0), vec3(0.84, 0.90, 0.92), lo);
+    // short strokes of single blades, near the eye only
+    float near = clamp(1.0 - fwidth(wp.x) * 26.0, 0.0, 1.0);
+    if (near > 0.0) {
+      vec2 gq = wp.xz * vec2(7.5, 6.0);
+      gq.x += (hash12(vec2(floor(gq.y), 3.0)) - 0.5);
+      vec2 gc = floor(gq), gf = fract(gq) - 0.5;
+      float gh = hash12(gc + 2.3);
+      float sx = gf.x - (gh - 0.5) * 0.6 - gf.y * (hash12(gc + 5.1) - 0.5) * 1.6;
+      float st = smoothstep(0.10, 0.04, abs(sx) + max(gf.y, 0.0) * 0.16) * smoothstep(0.46, 0.34, abs(gf.y)) * step(0.35, gh);
+      albedo *= 1.0 + st * near * (gh > 0.72 ? -0.13 : 0.15);
+    }
     // tiny spring flowers
     vec2 cell = floor(wp.xz * 3.0);
     vec2 fr = fract(wp.xz * 3.0) - 0.5 - (hash22(cell) - 0.5) * 0.6;

@@ -458,25 +458,52 @@ function palm(ctx, x, y, z, rng) {
     const t = i / 6;
     pts.push(V(x + lean.x * H * t + Math.sin(t * 3) * 0.15, y + H * t, z + lean.z * H * t));
   }
-  b.tube(pts, pts.map((_, i) => 0.26 - i * 0.025), 7, 0x8a7560, PAT.BARK);
+  // a swollen foot, a slim trunk, a little thicker again under the crown
+  const r = [0.34, 0.24, 0.205, 0.185, 0.175, 0.18, 0.21];
+  b.tube(pts, r, 8, 0x8f7b66, PAT.BARK);
   const top = pts[6];
-  const fronds = 11;
-  for (let f = 0; f < fronds; f++) {
-    const a = (f / fronds) * Math.PI * 2 + rng.range(-0.2, 0.2);
-    const dir = V(Math.cos(a), 0, Math.sin(a));
-    const len = rng.range(2.6, 3.4);
-    const segs = 5;
-    let prev = top.clone();
-    for (let s = 1; s <= segs; s++) {
+  const fr = ctx.builders.get('frond', x, z);
+  const up = V(0, 1, 0);
+  const col = new THREE.Color();
+  // fronds from the young ones standing up in the middle to the old ones hanging down round
+  // the trunk (the lowest dry and brown): each a strip bent along its stem, its two halves
+  // folded down from it
+  const frond = (a, rise, len, half, droop, tint) => {
+    const dir = V(Math.cos(a), 0, Math.sin(a)), side = V(-dir.z, 0, dir.x);
+    const segs = 7;
+    const P = [];
+    for (let s = 0; s <= segs; s++) {
       const t = s / segs;
-      const p = top.clone().addScaledVector(dir, len * t);
-      p.y += Math.sin(t * Math.PI * 0.55) * 1.0 - t * t * 1.8;
-      const side = V(-dir.z, 0, dir.x).multiplyScalar(0.42 * Math.sin(t * Math.PI) + 0.05);
-      const c = s < 2 ? 0x5f8f43 : 0x6fa04c;
-      b.quad(prev.clone().sub(side), p.clone().sub(side), p.clone().add(side), prev.clone().add(side), c, PAT.NONE, { double: true });
-      prev = p;
+      const e = rise - droop * t * t;
+      const prev = P[s - 1]?.p ?? top.clone().addScaledVector(up, 0.05);
+      const p = s ? prev.clone().addScaledVector(dir, (Math.cos(e) * len) / segs).addScaledVector(up, (Math.sin(e) * len) / segs) : prev;
+      P.push({ p, e, t });
     }
+    col.set(tint);
+    for (const k of [-1, 1]) {
+      const base = fr.count;
+      for (const { p, e, t } of P) {
+        const n = V(-dir.x * Math.sin(e), Math.cos(e), -dir.z * Math.sin(e));
+        const fold = half * (0.42 + 0.3 * t);
+        const q = p.clone().addScaledVector(side, half * 0.86 * k).addScaledVector(n, -fold);
+        const nn = n.clone().addScaledVector(side, 0.45 * k).normalize();
+        fr.vtx(p.x, p.y, p.z, n.x, n.y, n.z, col, t, 0.5, 0);
+        fr.vtx(q.x, q.y, q.z, nn.x, nn.y, nn.z, col, t, k > 0 ? 1 : 0, 0);
+      }
+      for (let s = 0; s < segs; s++) {
+        const i = base + s * 2;
+        if (k > 0) fr.idx.push(i, i + 1, i + 3, i, i + 3, i + 2);
+        else fr.idx.push(i, i + 3, i + 1, i, i + 2, i + 3);
+      }
+    }
+  };
+  const rings = [[5, 1.15, 2.4, 1.0, 0xf2ffd8], [7, 0.62, 3.1, 1.35, 0xffffff], [8, 0.12, 3.2, 1.3, 0xe6efe0], [6, -0.45, 2.7, 0.9, 0xc6d2c0]];
+  let a0 = rng.range(0, 6.28);
+  for (const [n, rise, len, droop, tint] of rings) {
+    for (let i = 0; i < n; i++) frond(a0 + (i / n) * Math.PI * 2 + rng.range(-0.16, 0.16), rise + rng.range(-0.12, 0.12), len * rng.range(0.9, 1.1), rng.range(0.5, 0.62), droop * rng.range(0.9, 1.15), tint);
+    a0 += 0.45;
   }
+  for (let i = 0; i < 4; i++) frond(a0 + i * 1.57 + rng.range(-0.3, 0.3), -1.15, 1.5, 0.3, 0.3, 0xd8a878);
   ctx.colliders.addCircle(x, z, 0.3);
 }
 

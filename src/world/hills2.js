@@ -396,9 +396,9 @@ function pampas(ctx, scene) {
   const CH = 40;
   const chunks = new Map();
   const tint = new THREE.Color();
-  const gold = new THREE.Color('#d9c48a'), silver = new THREE.Color('#e8e2cc'), green = new THREE.Color('#9aa86a');
+  const gold = new THREE.Color('#c9bd7c'), silver = new THREE.Color('#b9bd86'), green = new THREE.Color('#93a860');
   let count = 0;
-  for (let i = 0; i < 60000 && count < 11000; i++) {
+  for (let i = 0; i < 80000 && count < 15000; i++) {
     const x = rng.range(P.x0, P.x1), z = rng.range(P.z0, P.z1);
     const d = roadDist(x, z);
     if (d < 4.6) continue;
@@ -409,28 +409,28 @@ function pampas(ctx, scene) {
     const sl = Math.hypot(groundH(x + e, z) - groundH(x - e, z), groundH(x, z + e) - groundH(x, z - e)) / (2 * e);
     if (sl > 0.9) continue;
     const y = groundH(x, z);
-    tint.copy(gold).lerp(silver, rng.next() * 0.6).lerp(green, rng.next() * 0.25);
+    tint.copy(gold).lerp(silver, rng.next() * 0.6).lerp(green, rng.next() * 0.7);
     const key = Math.floor(x / CH) + ',' + Math.floor(z / CH);
     let ch = chunks.get(key);
     if (!ch) chunks.set(key, (ch = { inst: [], tint: [], x: (Math.floor(x / CH) + 0.5) * CH, z: (Math.floor(z / CH) + 0.5) * CH, y0: Infinity, y1: -Infinity }));
     ch.inst.push(x, y - 0.05, z, rng.range(0, Math.PI));
-    ch.tint.push(tint.r, tint.g, tint.b, rng.range(0.85, 1.25));
+    ch.tint.push(tint.r, tint.g, tint.b, rng.range(0.75, 1.2));
     ch.y0 = Math.min(ch.y0, y);
     ch.y1 = Math.max(ch.y1, y);
     count++;
   }
-  // a tuft: three crossed cards 1.1 m wide, 1.6 m tall
+  // a tuft: three crossed cards 1.9 m wide, 1.9 m tall
   const pos = [], nor = [], uv = [], idx = [];
   for (let k = 0; k < 3; k++) {
     const a = (k / 3) * Math.PI;
-    const dx = (Math.cos(a) * 1.1) / 2, dz = (Math.sin(a) * 1.1) / 2;
+    const dx = (Math.cos(a) * 1.9) / 2, dz = (Math.sin(a) * 1.9) / 2;
     const b = pos.length / 3;
-    pos.push(-dx, 0, -dz, dx, 0, dz, dx, 1.6, dz, -dx, 1.6, -dz);
+    pos.push(-dx, 0, -dz, dx, 0, dz, dx, 1.9, dz, -dx, 1.9, -dz);
     for (let i = 0; i < 4; i++) nor.push(-Math.sin(a), 0, Math.cos(a));
     uv.push(0, 0, 1, 0, 1, 1, 0, 1);
     idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
   }
-  const material = createGrassMaterial(canvasTexture(pampasTexture()), { far: 190 });
+  const material = createGrassMaterial(canvasTexture(pampasTexture()), { far: 190, plume: 0xf6e8d6 });
   const group = new THREE.Group();
   group.name = 'pampas';
   for (const ch of chunks.values()) {
@@ -454,7 +454,7 @@ function pampas(ctx, scene) {
     if (roadDist(x, z) < 4.3) return null;
     const m = smoothstep(P.x0 - 20, P.x0 + 10, x) * (1 - smoothstep(P.x1 - 10, P.x1 + 20, x)) * (1 - smoothstep(P.z1 - 4, P.z1 + 10, z));
     if (m < 0.35) return null;
-    return [noise2(x * 0.08, z * 0.08) > 0.5 ? 0xb8b070 : 0xa9a868, PAT.GRASS, 0.14];
+    return [noise2(x * 0.08, z * 0.08) > 0.5 ? 0xb3b577 : 0xa2ac6b, PAT.GRASS, 0.14];
   });
   return count;
 }

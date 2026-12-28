@@ -241,8 +241,8 @@ function pineTexture() {
   return c;
 }
 
-// cedar (杉) foliage: drooping sprays fanning down and out from the top of the card, ragged
-// with needles, darker underneath (a tier of the spire seen from the side)
+// cedar (杉) foliage: a full bough seen from the side, sprays shingled one over another and
+// hanging outward and down, light along their upper edges, the lower rim ragged with needles
 function cedarTexture() {
   const S = 256;
   const c = document.createElement('canvas');
@@ -251,34 +251,37 @@ function cedarTexture() {
   const g = c.getContext('2d');
   const rnd = new RNG(29);
   const sprays = [];
-  for (let i = 0; i < 16; i++) {
-    const a = Math.PI * (0.12 + 0.76 * rnd.next());
-    sprays.push({ a, len: rnd.range(60, 110), w: rnd.range(16, 26), x: S / 2 + rnd.range(-26, 26), y: S * 0.22 + rnd.range(-10, 26), v: rnd.range(120, 215) });
+  for (let i = 0; i < 74; i++) {
+    const a = rnd.next() * Math.PI * 2, r = Math.sqrt(rnd.next());
+    const dx = Math.cos(a) * r, dy = Math.sin(a) * r;
+    // (outward from the trunk the sprays reach out, in the middle they hang)
+    sprays.push({ a: Math.PI / 2 - dx * 1.05 + rnd.range(-0.18, 0.18), len: rnd.range(38, 62), w: rnd.range(15, 24), x: S / 2 + dx * S * 0.3, y: S * 0.38 + dy * S * 0.25, v: 150 - dy * 34 + rnd.range(-26, 26) });
   }
-  sprays.sort((p, q) => p.v - q.v);
+  sprays.sort((p, q) => q.y - p.y);
   for (const sp of sprays) {
     const ca = Math.cos(sp.a), sa = Math.sin(sp.a);
     const nx = -sa, ny = ca;
-    // the spray's body: tapered, slightly arched
-    g.fillStyle = gray(sp.v * 0.82);
+    const gr = g.createLinearGradient(sp.x, sp.y - 4, sp.x + ca * sp.len, sp.y + sa * sp.len);
+    gr.addColorStop(0, gray(sp.v * 1.12));
+    gr.addColorStop(0.55, gray(sp.v * 0.86));
+    gr.addColorStop(1, gray(sp.v * 0.66));
+    g.fillStyle = gr;
     g.beginPath();
     g.moveTo(sp.x + nx * sp.w * 0.5, sp.y + ny * sp.w * 0.5);
-    g.quadraticCurveTo(sp.x + ca * sp.len * 0.5 + nx * sp.w * 0.45, sp.y + sa * sp.len * 0.55 + ny * sp.w * 0.45, sp.x + ca * sp.len, sp.y + sa * sp.len);
-    g.quadraticCurveTo(sp.x + ca * sp.len * 0.5 - nx * sp.w * 0.45, sp.y + sa * sp.len * 0.55 - ny * sp.w * 0.45, sp.x - nx * sp.w * 0.5, sp.y - ny * sp.w * 0.5);
+    g.quadraticCurveTo(sp.x + ca * sp.len * 0.5 + nx * sp.w * 0.5, sp.y + sa * sp.len * 0.55 + ny * sp.w * 0.5, sp.x + ca * sp.len, sp.y + sa * sp.len);
+    g.quadraticCurveTo(sp.x + ca * sp.len * 0.5 - nx * sp.w * 0.5, sp.y + sa * sp.len * 0.55 - ny * sp.w * 0.5, sp.x - nx * sp.w * 0.5, sp.y - ny * sp.w * 0.5);
     g.closePath();
     g.fill();
-    // needles bristling along it, lit from above
-    for (let k = 0; k < sp.len; k += 2.6) {
+    for (let k = 2; k < sp.len; k += 3) {
       const t = k / sp.len;
       const px = sp.x + ca * k, py = sp.y + sa * k;
-      const half = sp.w * 0.5 * (1 - t * 0.85) + 2;
+      const half = sp.w * 0.5 * (1 - t * 0.8) + 2;
       for (const e of [-1, 1]) {
-        const ox = px + nx * half * e, oy = py + ny * half * e;
-        g.strokeStyle = gray(sp.v * (e * ny < 0 ? 1.08 : 0.78) + rnd.range(-12, 12));
-        g.lineWidth = 1.5;
+        g.strokeStyle = gray(sp.v * (1.05 - t * 0.4) + rnd.range(-14, 14));
+        g.lineWidth = 1.7;
         g.beginPath();
-        g.moveTo(px + nx * half * 0.6 * e, py + ny * half * 0.6 * e);
-        g.lineTo(ox + ca * 3 + rnd.range(-1.5, 1.5), oy + sa * 3 + 2.5);
+        g.moveTo(px + nx * half * 0.5 * e, py + ny * half * 0.5 * e);
+        g.lineTo(px + nx * half * e + ca * 4, py + ny * half * e + sa * 4 + 2);
         g.stroke();
       }
     }
@@ -337,53 +340,68 @@ function fruitTexture() {
   return c;
 }
 
-// pampas (ススキ): long arching blades and a silky plume on top of each stem
+// pampas (ススキ): blades arching out of a narrow root and nodding over at their tips, a few
+// tall stems above them each with one silky plume combed to the side by the wind.
+// red: painted light and dark; green: 1 on the plumes (their own silvery colour)
 export function pampasTexture() {
-  const W = 128, H = 256;
+  const W = 256, H = 256;
   const c = document.createElement('canvas');
   c.width = W;
   c.height = H;
   const g = c.getContext('2d');
   const rnd = new RNG(151);
-  // blades
-  for (let i = 0; i < 26; i++) {
-    const bx = rnd.range(20, W - 20), h = H * rnd.range(0.3, 0.62);
-    const lean = rnd.range(-0.6, 0.6) * h;
+  const tone = (v, plume = 0) => `rgb(${Math.max(0, Math.min(255, Math.round(v)))},${plume ? 255 : 0},0)`;
+  for (let i = 0; i < 40; i++) {
+    const e = rnd.range(-1, 1);
+    const bx = W / 2 + e * 15, reach = e * rnd.range(30, 108) + rnd.range(-12, 12), h = H * rnd.range(0.26, 0.6);
+    const w = rnd.range(2.2, 3.8), v = rnd.range(150, 225);
     const gr = g.createLinearGradient(0, H, 0, H - h);
-    gr.addColorStop(0, gray(60));
-    gr.addColorStop(1, gray(rnd.range(150, 200)));
+    gr.addColorStop(0, tone(v * 0.62));
+    gr.addColorStop(0.5, tone(v));
+    gr.addColorStop(1, tone(v * 1.08));
     g.fillStyle = gr;
+    const mx = bx + reach * 0.35, my = H - h * 1.12, tx = bx + reach, ty = H - h * rnd.range(0.62, 0.95);
     g.beginPath();
-    g.moveTo(bx - 2, H);
-    g.quadraticCurveTo(bx + lean * 0.2, H - h * 0.7, bx + lean, H - h);
-    g.quadraticCurveTo(bx + lean * 0.25, H - h * 0.65, bx + 2.5, H);
+    g.moveTo(bx - 0.8, H);
+    g.quadraticCurveTo(mx - w / 2, my, tx, ty);
+    g.quadraticCurveTo(mx + w / 2, my + w * 1.6, bx + 0.8, H);
     g.fill();
   }
-  // stems with plumes (the tint's brightest part)
-  for (let i = 0; i < 7; i++) {
-    const bx = rnd.range(26, W - 26), top = H * rnd.range(0.06, 0.2);
-    const lean = rnd.range(-16, 16);
-    g.strokeStyle = gray(120);
-    g.lineWidth = 1.6;
+  for (let i = 0; i < 6; i++) {
+    const e = (i - 2.5) / 2.5;
+    const bx = W / 2 + e * 9, sx = bx + e * 52 + rnd.range(-9, 9), sy = H * rnd.range(0.2, 0.42);
+    g.strokeStyle = tone(178);
+    g.lineWidth = 1.7;
     g.beginPath();
     g.moveTo(bx, H);
-    g.quadraticCurveTo(bx + lean * 0.3, H * 0.5, bx + lean, top + 34);
+    g.quadraticCurveTo(bx + e * 14, H * 0.6, sx, sy);
     g.stroke();
-    for (let k = 0; k < 30; k++) {
-      const t = k / 30;
-      const px = bx + lean + Math.sin(t * 3 + i) * 4, py = top + 34 - t * 40;
-      g.strokeStyle = gray(225 + rnd.range(-10, 30));
-      g.lineWidth = 1.3;
-      g.beginPath();
-      g.moveTo(px, py);
-      g.quadraticCurveTo(px + 8 + rnd.range(0, 6), py + 4, px + 14 + rnd.range(0, 8), py + 12 + rnd.range(0, 6));
-      g.stroke();
+    // the plume: a feather along the stem's nodding end, its hairs swept one way
+    const L = rnd.range(56, 74), nod = rnd.range(26, 46);
+    for (let pass = 0; pass < 2; pass++) {
+      for (let k = 0; k < 46; k++) {
+        const t = k / 45;
+        const px = sx + nod * t * t, py = sy + 12 - L * t + 9 * t * t;
+        const body = Math.sin(Math.PI * Math.min(1, t * 0.86 + 0.12));
+        const len = (pass ? 6 : 10) * body * rnd.range(0.7, 1.25) + 2;
+        g.strokeStyle = tone(pass ? 240 + rnd.range(-12, 15) : 188 + rnd.range(-16, 16), 1);
+        g.lineWidth = pass ? 1.3 : 2.1;
+        g.beginPath();
+        g.moveTo(px, py);
+        g.quadraticCurveTo(px + len * 0.55, py - 1, px + len, py + len * (0.9 + rnd.range(0, 0.7)));
+        g.stroke();
+        g.beginPath();
+        g.moveTo(px, py);
+        g.quadraticCurveTo(px - len * 0.15, py + 2, px - len * 0.3 + rnd.range(-2, 2), py + len * 0.7);
+        g.stroke();
+      }
     }
   }
   return c;
 }
 
-// blades fanning up from the bottom edge, dark at the root
+// a tuft: blades splaying out of a narrow root, as light at the foot as the ground they grow
+// from (no dark straight edge where a card meets the lawn), brighter toward their tips
 export function grassTexture() {
   const W = 128, H = 128;
   const c = document.createElement('canvas');
@@ -391,24 +409,66 @@ export function grassTexture() {
   c.height = H;
   const g = c.getContext('2d');
   const rnd = new RNG(131);
-  for (let i = 0; i < 46; i++) {
-    const bx = rnd.range(10, W - 10);
-    const h = H * rnd.range(0.4, 0.98);
-    const lean = rnd.range(-0.35, 0.35) * h;
-    const w = rnd.range(2.6, 4.6);
-    const tip = Math.round(rnd.range(200, 250));
+  const n = 30;
+  for (let i = 0; i < n; i++) {
+    const back = i < n * 0.45; // (the blades behind: a shade darker, a little taller)
+    const e = rnd.range(-1, 1);
+    const bx = W / 2 + e * 24 + rnd.range(-5, 5);
+    const h = H * rnd.range(0.34, back ? 0.96 : 0.74) * (1 - Math.abs(e) * 0.34);
+    const lean = e * rnd.range(8, 34) + rnd.range(-7, 7);
+    const w = rnd.range(3.4, 5.6);
+    const tip = back ? rnd.range(172, 205) : rnd.range(214, 255);
     const gr = g.createLinearGradient(0, H, 0, H - h);
-    gr.addColorStop(0, gray(70));
-    gr.addColorStop(0.55, gray(tip * 0.82));
+    gr.addColorStop(0, gray(back ? 150 : 170));
+    gr.addColorStop(0.5, gray((tip + 165) / 2));
     gr.addColorStop(1, gray(tip));
     g.fillStyle = gr;
     g.beginPath();
-    g.moveTo(bx - w / 2, H);
-    g.quadraticCurveTo(bx - w * 0.3 + lean * 0.35, H - h * 0.55, bx + lean, H - h);
-    g.quadraticCurveTo(bx + w * 0.3 + lean * 0.35, H - h * 0.55, bx + w / 2, H);
+    g.moveTo(bx - 0.6, H - rnd.range(0, 5));
+    g.quadraticCurveTo(bx - w * 0.75 + lean * 0.25, H - h * 0.45, bx + lean, H - h);
+    g.quadraticCurveTo(bx + w * 0.75 + lean * 0.25, H - h * 0.45, bx + 0.6, H);
     g.closePath();
     g.fill();
   }
+  return c;
+}
+
+// a palm frond lying along u (its stem down the middle of v): slim leaflets swept toward the
+// tip, folded light and dark, in their own greens
+export function palmTexture() {
+  const W = 512, H = 192;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const g = c.getContext('2d');
+  const rnd = new RNG(167);
+  const greens = ['#5f9440', '#6fa649', '#7fb552', '#578a3c', '#8cc05c'];
+  for (let k = 0; k < 54; k++) {
+    const t = k / 53;
+    const x = W * (0.07 + 0.88 * t);
+    const reach = H * 0.49 * Math.pow(Math.sin(Math.PI * Math.min(1, 0.16 + t * 0.8)), 0.65);
+    for (const e of [-1, 1]) {
+      const len = reach * rnd.range(0.84, 1.0);
+      const fwd = (0.34 + 0.75 * t) * len + rnd.range(-4, 6);
+      const w = 4.6 - 1.6 * t;
+      g.fillStyle = greens[(k * 2 + (e > 0 ? 1 : 0) + rnd.int(0, 1)) % greens.length];
+      g.beginPath();
+      g.moveTo(x - w, H / 2);
+      g.quadraticCurveTo(x + fwd * 0.3 - w * 0.6, H / 2 + e * len * 0.6, Math.min(W - 2, x + fwd), H / 2 + e * len);
+      g.quadraticCurveTo(x + fwd * 0.45 + w * 0.8, H / 2 + e * len * 0.5, x + w, H / 2);
+      g.fill();
+    }
+  }
+  const gr = g.createLinearGradient(0, 0, W, 0);
+  gr.addColorStop(0, '#a9b56a');
+  gr.addColorStop(1, '#86b257');
+  g.fillStyle = gr;
+  g.beginPath();
+  g.moveTo(0, H / 2 - 5);
+  g.lineTo(W * 0.97, H / 2 - 1);
+  g.lineTo(W * 0.97, H / 2 + 1);
+  g.lineTo(0, H / 2 + 5);
+  g.fill();
   return c;
 }
 

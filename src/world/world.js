@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 import { ChunkedBuilders, AUDIT, SOLIDS } from '../core/builder.js';
 import { RNG, fbm2 } from '../core/rng.js';
-import { createToonMaterial, createWindowMaterial, createRoadMaterial, createInteriorMaterial, createGlassMaterial } from '../render/materials.js';
+import { createToonMaterial, createWindowMaterial, createRoadMaterial, createInteriorMaterial, createGlassMaterial, createFrondMaterial } from '../render/materials.js';
 import { Atlas } from '../render/atlas.js';
 import { GroundMap, buildTerrain } from './terrain.js';
 import { buildRoads, paintRoadsides } from './roads.js';
 import { generateLots, WORLD_SEED, ROADS, roadAt, outsideDist, terrainH, SHRINE, PLAZA, TOWN, overRiver, SUBWAY } from './layout.js';
 import { buildHouse, buildOldHouse, buildApartment, buildMansion, buildParking, buildField, buildGarden, buildSento } from './buildings.js';
 import { buildTrees, fitTrees } from './trees.js';
-import { FoliageSet, useFoliage, buildFoliageMeshes, fitFoliage } from './greenery.js';
+import { FoliageSet, useFoliage, buildFoliageMeshes, fitFoliage, palmTexture, canvasTexture } from './greenery.js';
 import { buildGrass } from './grass.js';
 import { Colliders } from './collision.js';
 import { buildPolesAndWires, buildStreetProps, buildVending, createWireMaterial, WireSet } from './props.js';
@@ -112,6 +112,7 @@ export async function buildWorld(scene, opts = {}) {
     interiorSign: { material: createInteriorMaterial({ name: 'interiorSign', map: signTex2, alphaTest: 0.5, emissiveFlag: true }), castShadow: false, receiveShadow: false },
     glass: { material: createGlassMaterial(), castShadow: false, receiveShadow: false, renderOrder: 3 },
   };
+  materials.frond = createFrondMaterial(canvasTexture(palmTexture()));
   materials.detail = { material: materials.toon.material, castShadow: false };
   // the pier and its landings: batches of their own, for the sea to mirror (render/reflection.js)
   materials.pier = { material: materials.toon.material };

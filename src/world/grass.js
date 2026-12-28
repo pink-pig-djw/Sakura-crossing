@@ -16,7 +16,7 @@ const FAR = 44;
 
 function tuftGeometry() {
   const pos = [], nor = [], uv = [], idx = [];
-  const w = 0.46, h = 0.34;
+  const w = 0.52, h = 0.32;
   for (let k = 0; k < 3; k++) {
     const a = (k / 3) * Math.PI;
     const dx = Math.cos(a) * w / 2, dz = Math.sin(a) * w / 2;
@@ -41,8 +41,8 @@ export function buildGrass(ctx) {
   const indoor = ctx.indoorRects || [];
   const chunks = new Map();
   const tint = new THREE.Color();
-  const straw = new THREE.Color(0.62, 0.6, 0.32);
-  const cell = 0.62;
+  const straw = new THREE.Color(0.36, 0.42, 0.12);
+  const cell = 0.52;
   const grassType = PAT.GRASS + 1;
   let count = 0;
   for (let z = gm.z0 + 0.5; z < gm.z0 + gm.h / gm.ppm - 0.5; z += cell) {
@@ -72,8 +72,8 @@ export function buildGrass(ctx) {
       if (type === grassType) {
         tint.setRGB(gm.data[ti] / 255, gm.data[ti + 1] / 255, gm.data[ti + 2] / 255, THREE.SRGBColorSpace);
       } else grassTint(px, pz, out, tint);
-      tint.multiplyScalar(rng.range(0.86, 1.06));
-      if (rng.next() < 0.25) tint.lerp(straw, 0.25); // a few straw-tipped tufts
+      tint.multiplyScalar(rng.range(0.93, 1.08));
+      if (rng.next() < 0.25) tint.lerp(straw, 0.22); // a few straw-tipped tufts
       const key = Math.floor(px / CHUNK) + ',' + Math.floor(pz / CHUNK);
       let ch = chunks.get(key);
       if (!ch) {
@@ -81,7 +81,9 @@ export function buildGrass(ctx) {
         chunks.set(key, ch);
       }
       ch.inst.push(px, gy - 0.02, pz, rng.range(0, Math.PI));
-      ch.tint.push(tint.r, tint.g, tint.b, rng.range(0.7, 1.25) * (type === grassType ? 0.85 : 1));
+      // (mostly short, now and then a tall one: a lawn, not rows of the same tuft)
+      const tall = rng.next();
+      ch.tint.push(tint.r, tint.g, tint.b, (0.55 + 0.45 * tall + 0.55 * Math.pow(tall, 6)) * (type === grassType ? 0.85 : 1));
       ch.y0 = Math.min(ch.y0, gy);
       ch.y1 = Math.max(ch.y1, gy);
       count++;

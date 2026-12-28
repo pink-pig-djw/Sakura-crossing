@@ -1140,15 +1140,30 @@ export function createFoliageMaterial(tex, opts = {}) {
   return { material: mat, depth };
 }
 
+// Palm fronds: a painted cut-out over bent strips (coast.js palm); the depth material cuts the
+// same shape out of their shadow
+export function createFrondMaterial(tex) {
+  const material = createToonMaterial({ name: 'frond', map: tex, alphaTest: 0.45, side: THREE.DoubleSide, outline: 0.25, soft: 0.16, wrap: 0.05 });
+  const customDepthMaterial = new THREE.ShaderMaterial({
+    name: 'frondDepth',
+    uniforms: { map: { value: tex } },
+    side: THREE.DoubleSide,
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform sampler2D map; varying vec2 vUv; void main() { if (texture2D(map, vUv).a < 0.45) discard; gl_FragColor = vec4(1.0); }',
+  });
+  return { material, customDepthMaterial };
+}
+
 // Instanced grass tufts (see world/grass.js): crossed blade cards rooted on the
 // ground, swaying at the tips, shrinking into the ground with distance.
 export function createGrassMaterial(tex, opts = {}) {
-  const uniforms = makeUniforms({ map: { value: tex }, uFar: { value: opts.far ?? 42 } });
+  const uniforms = makeUniforms({ map: { value: tex }, uFar: { value: opts.far ?? 42 }, uValue: { value: new THREE.Vector2(...(opts.value ?? [0.7, 1.12])) }, uPlume: { value: new THREE.Color(opts.plume ?? 0xffffff) } });
   uniforms.uOutline.value = opts.outline ?? 0.0;
   uniforms.uSoft.value = opts.soft ?? 0.25;
   uniforms.uWrap.value = opts.wrap ?? 0.1;
   return new THREE.ShaderMaterial({
     name: 'grass',
+    defines: opts.plume ? { PLUME: '' } : {},
     lights: true,
     uniforms,
     side: THREE.DoubleSide,
@@ -1192,6 +1207,8 @@ export function createGrassMaterial(tex, opts = {}) {
     fragmentShader: /* glsl */ `
       ${FRAG_HEAD.replace('varying float vPattern;', '')}
       uniform sampler2D map;
+      uniform vec2 uValue;
+      uniform vec3 uPlume;
       varying float vFade;
       void main() {
         vec4 t = texture2D(map, vUv);
@@ -1199,9 +1216,19 @@ export function createGrassMaterial(tex, opts = {}) {
         if (hash12(floor(gl_FragCoord.xy)) > vFade + 0.02) discard;
         vec3 N = normalize(vNormalW);
         float sh = mix(1.0, getShadowMask(), 0.85);
-        // blades darken toward the roots (painted value in the texture)
-        vec3 albedo = vColor * mix(0.62, 1.12, t.r);
+        // the painted value: as light as the lawn at the root, brighter and yellower at the tips
+        vec3 albedo = vColor * mix(uValue.x, uValue.y, t.r) * mix(vec3(1.0), vec3(1.07, 1.03, 0.86), vUv.y);
+        #ifdef PLUME
+          albedo = mix(albedo, uPlume * mix(0.62, 1.05, t.r), t.g);
+        #endif
         vec3 col = toonShade(albedo, N, sh, uSoft, uWrap);
+        // against the light the blades glow through (and the plumes most of all)
+        vec3 V = normalize(cameraPosition - vWorldPos);
+        float back = pow(max(dot(-V, uSunDir), 0.0), 3.0) * sh * vUv.y;
+        #ifdef PLUME
+          back *= 1.0 + 1.6 * t.g;
+        #endif
+        col += albedo * uSunColor * back * 0.4 * (1.0 - uNight);
         col += lampLight(albedo, vWorldPos, N, 0.0, 0.0);
         col = applyHaze(col, vWorldPos);
         #ifdef BLEND
